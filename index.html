@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timesheet Filler</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d2327;--mut:#6b7378;--line:#e2e0d8;--acc:#1f6f5c;--accbg:#e3f1ec;--warn:#b4531a;--warnbg:#fbeadd;--n:#1f6f5c;--o:#8a5a00;--p:#3b5bb5;--s:#a33a3a;--f:#7a4aa8}
+@media(prefers-color-scheme:dark){:root{--bg:#15191b;--card:#1e2427;--ink:#e8ecec;--mut:#98a3a8;--line:#303a3e;--acc:#5cc4a8;--accbg:#173129;--warn:#f0a272;--warnbg:#3a2517;--n:#5cc4a8;--o:#e0b04c;--p:#8fa8f0;--s:#ee8b8b;--f:#c39be6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:90px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:640px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:6px 0 2px}
+.sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+label.f{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
+input,select,textarea,button{font:inherit;color:inherit}
+input[type=date],input[type=time],input[type=text],select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:40px}
+input[type=text]{width:100%}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+@media(prefers-color-scheme:dark){button.pri{color:#0d1a16}}
+button.sm{min-height:32px;padding:4px 10px;font-size:13px}
+button.danger{color:var(--s)}
+button:disabled{opacity:.6}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.tot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tot div{background:var(--bg);border-radius:10px;padding:8px 10px}
+.tot b{display:block;font-size:19px}
+.tot span{font-size:12px;color:var(--mut)}
+.note{font-size:12.5px;color:var(--mut);margin:8px 0 0}
+.warnbox{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:8px 10px;font-size:13px;margin-top:8px}
+.bar{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}
+.day{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;cursor:pointer}
+.day.we{opacity:.75}
+.day.bad{border-color:var(--warn)}
+.dd{width:54px;flex:none}
+.dd b{display:block;font-size:15px}
+.dd span{font-size:12px;color:var(--mut)}
+.chips{flex:1;display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.chip{font-size:12px;border-radius:6px;padding:2px 6px;background:var(--bg);white-space:nowrap}
+.chip i{font-style:normal;font-weight:700;margin-right:3px}
+.t-N i{color:var(--n)}.t-O i{color:var(--o)}.t-P i{color:var(--p)}.t-S i{color:var(--s)}.t-F i{color:var(--f)}
+.hrs{font-weight:700;min-width:44px;text-align:right}
+.hrs small{display:block;font-weight:400;color:var(--warn);font-size:11px}
+.ph{font-size:11px;background:var(--accbg);color:var(--acc);border-radius:5px;padding:1px 5px}
+.empty{color:var(--mut);font-size:13px}
+.dock{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px;z-index:5}
+.dock .in{max-width:640px;margin:0 auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dock .in[hidden]{display:none}
+.dock select{flex:1;min-width:120px}
+.dock button.pri{flex:1}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px}
+.sheet h2{margin:0 0 8px;font-size:17px}
+.seg{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.seg select{flex:1.3;min-width:110px}
+.seg input{flex:1;min-width:92px}
+.pre{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.pre button{font-size:13px;min-height:34px;padding:4px 10px}
+.sec{font-size:12px;color:var(--mut);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+textarea{width:100%;min-height:110px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px/1.3 ui-monospace,monospace}
+ol.steps{padding-left:20px;margin:6px 0}
+ol.steps li{margin-bottom:4px}
+.stack{display:flex;flex-direction:column;gap:8px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:20px;font-size:13px;z-index:40}
+
+/* ---- printable attendance register (mirrors the PreciousPrint tab) ---- */
+#prev{--s:.33;display:none;position:fixed;inset:0;z-index:30;background:#e9e9e9;overflow:auto}
+#prev.on{display:block}
+#prev .tb{position:sticky;top:0;z-index:2;display:flex;gap:8px;padding:8px;background:var(--card);border-bottom:1px solid var(--line)}
+#prev .tb button{flex:1}
+.box{background:#fff;margin:8px auto;width:calc(1153px * var(--s));height:calc(var(--h) * var(--s));overflow:hidden}
+.reg{width:1153px;transform:scale(var(--s));transform-origin:0 0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}
+.reg table{border-collapse:collapse;table-layout:fixed;width:1153px}
+.reg td{border:1px solid #000;padding:1px 2px;text-align:center;vertical-align:middle;overflow:hidden}
+.reg .g{background:#E2EFD9}
+.reg .gd{background:#339966}
+.reg .we td{background:#F2F2F2}
+.reg .rot{writing-mode:vertical-rl;transform:rotate(180deg);margin:0 auto;font-size:8pt;white-space:pre-line;line-height:1.1;height:185px}
+.reg .ttl{font:900 38pt/1 Impact,'Arial Black',Arial,sans-serif;letter-spacing:.5px}
+.reg .lbl{font-size:8pt;text-align:right}
+.reg .val{font-size:10pt;text-align:left}
+.reg .dn{font-size:7pt}
+.reg .dt,.reg .nm{font-size:10pt}
+.reg .red{color:#f00}
+.reg .tt td{border:0;font-family:Calibri,Carlito,Arial,sans-serif;font-size:14pt;height:26px}
+.reg .tt .l{text-align:right;font-weight:700}
+.reg .tt .v{text-align:right}
+.reg .tt .u{text-align:left}
+.reg .tt .n{text-align:left;font-size:11pt;color:#f00}
+@media print{
+  body>*:not(#prev){display:none!important}
+  html,body{background:#fff!important;padding:0!important}
+  #prev{display:block!important;position:static;background:#fff;overflow:visible}
+  #prev .tb{display:none}
+  #prev{--s:.62!important}
+  .box{margin:0}
+  .reg *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  @page{size:A4 portrait;margin:10mm}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Timesheet Filler</h1>
+  <p class="sub">Enter your times per day. Download or print the attendance register in your template's layout.</p>
+  <div class="card">
+    <div class="row">
+      <div><label class="f" for="start">Period starts</label><input type="date" id="start"></div>
+      <div class="grow"><label class="f">Period</label><div id="periodTxt" style="font-weight:600"></div></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div class="grow" style="min-width:170px"><label class="f" for="nm">Initials and surname</label><input type="text" id="nm" autocomplete="off"></div>
+      <div style="width:130px"><label class="f" for="emp">Employee no.</label><input type="text" id="emp" inputmode="numeric" autocomplete="off"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="tot" id="totals"></div>
+    <div id="totalNotes"></div>
+  </div>
+  <div class="bar">
+    <button id="selBtn" class="sm">Select days</button>
+    <button id="selWk" class="sm" hidden>Select weekdays</button>
+    <button id="selNone" class="sm" hidden>Clear selection</button>
+  </div>
+  <div id="days"></div>
+</div>
+
+<div class="dock">
+  <div class="in" id="dockMain"><button class="pri" id="exportBtn">Export / print…</button></div>
+  <div class="in" id="dockSel" hidden>
+    <span id="selCount" style="font-size:13px;color:var(--mut)">0 selected</span>
+    <select id="bulkPreset"></select>
+    <button class="pri" id="bulkApply">Apply</button>
+    <button id="bulkClear" class="danger">Clear</button>
+  </div>
+</div>
+<div id="sheetHost"></div>
+<div id="prev"><div class="tb"><button class="pri" id="prPrint">Print / Save as PDF</button><button id="prClose">Close</button></div><div class="box" id="prBox"><div class="reg" id="prReg"></div></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="exceljs.min.js"></script>
+<script src="jszip.min.js"></script>
+<script>
+(function(){
+'use strict';
+var HDR={"B5": " Day of week", "C5": "DATE", "D5": "NORMAL TIME (8, 8.25, 9, 9.25, 12) ", "E5": "OVERTIME HOURS \n(only book actual hours and minutes according to the guideline below)", "F5": "TIME OFF ORDINARY (Accumulates to 8.25 hours = 1 day leave will be subtracted from leave credit)  ", "G5": "TIME OFF MEDICAL \n(Accumulates to 8.25 hours = 1 day  uncertified sick leave will be subtracted from sickleave credit)  ", "H5": "STANDBY (mark with a X for each day on standby)                   ", "I5": "CALLOUT s per shift (do not mark the hours here , only the number of callouts) ", "J5": "ACTUAL HOURS WORKED ON CALL OUT", "K5": "SHIFT\nD =Normal Day\nM = Morning\nA = Afternoon\nN = Night", "L5": "FATIGUE HOURS\n(hours worked in 8 hour period before next shift commences – only applicable to Day shift Employees)", "M5": "DUSTY SHIFT (Only applicable to COM  Pension Fund employees) Book shift hours here - ", "N5": "EMPLOYEE'S SIGNATURE ", "O5": "SUPERVISOR'S SIGNATURE                                                                                                Required for ordinary time and for overtime ", "O6": "ORDINARY TIME ", "P6": "OVERTIME  - Each entry must be signed by Supervisor         ", "F1": "ATTENDANCE REGISTER", "O2": "INIT AND SURNAME:", "O3": "EMPLOYEE No:", "O4": "PERIOD:"};
+var TYPES={N:{label:'normal',name:'Normal'},O:{label:'over',name:'Overtime'},P:{label:'Lve-pln',name:'Leave (planned)'},S:{label:'Lve-sck',name:'Sick leave'},F:{label:'Lve-frs',name:'Family resp.'}};
+var TEMPLATE_ROW1_DATE=Date.UTC(2026,3,26); // Precious!B2 = 26 Apr 2026
+var KEY='ts_filler_v1';
+var DEFAULT_PRESETS=[
+ {name:'Day 07:30-16:15',segs:[{t:'N',s:450,e:975}]},
+ {name:'Early OT + day',segs:[{t:'O',s:450,e:570},{t:'N',s:570,e:1095}]},
+ {name:'Day + late OT',segs:[{t:'N',s:450,e:975},{t:'O',s:975,e:1110}]},
+ {name:'Planned leave',segs:[{t:'P',s:420,e:945}]},
+ {name:'Sick',segs:[{t:'S',s:420,e:945}]},
+ {name:'Family resp.',segs:[{t:'F',s:450,e:975}]}
+];
+var state={start:'2026-11-26',name:'Precious Hlalethwa',emp:'20250401',days:{},presets:DEFAULT_PRESETS};
+var sel={on:false,set:{}};
+var $=function(id){return document.getElementById(id)};
+
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.days){state=Object.assign(state,o);if(!state.presets||!state.presets.length)state.presets=DEFAULT_PRESETS;}}}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+
+/* ---------- date helpers (UTC-based, no timezone drift) ---------- */
+function parse(s){var p=s.split('-');return Date.UTC(+p[0],+p[1]-1,+p[2])}
+function fmt(ms){var d=new Date(ms);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
+var DAY=86400000, WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], WDL=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'], MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function nice(ms){var d=new Date(ms);return d.getUTCDate()+' '+MO[d.getUTCMonth()]}
+function dm(ms){var d=new Date(ms);return String(d.getUTCDate()).padStart(2,'0')+MO[d.getUTCMonth()]}
+function periodDays(){
+  var s=parse(state.start),d=new Date(s);
+  var e=Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate())-DAY;
+  var out=[];for(var t=s;t<=e;t+=DAY)out.push(t);return out;
+}
+function periodLabel(){var d=periodDays();return dm(d[0])+'-'+dm(d[d.length-1])}
+function isWeekday(ms){var w=new Date(ms).getUTCDay();return w>0&&w<6}
+
+/* ---------- time helpers ---------- */
+function toMin(v){if(!v)return null;var p=v.split(':');return +p[0]*60+ +p[1]}
+function snap(m){return Math.round(m/15)*15}
+function hhmm(m){if(m==null)return '';if(m>=1440)m=1439;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
+function n2(x){return (Math.round(x*100)/100).toString()}
+
+/* ---------- core: segments -> 96 slots ---------- */
+function slotsFor(day){
+  var g=new Array(96).fill(''),over=false,bad=false;
+  (day&&day.segs||[]).forEach(function(sg){
+    if(sg.s==null||sg.e==null)return;
+    if(sg.e<=sg.s){bad=true;return}
+    for(var i=sg.s/15;i<Math.min(96,sg.e/15);i++){ if(g[i])over=true; g[i]=TYPES[sg.t].label; }
+  });
+  return {g:g,overlap:over,bad:bad};
+}
+function calc(day){
+  var r=slotsFor(day),c={N:0,O:0,P:0,S:0,F:0};
+  var rev={};Object.keys(TYPES).forEach(function(k){rev[TYPES[k].label]=k});
+  r.g.forEach(function(v){if(v)c[rev[v]]++});
+  var h={};Object.keys(c).forEach(function(k){h[k]=c[k]/4});
+  var sc=c.S/2, tmplSick=sc>=8.5?sc+0.25:sc; // what the old Excel Precious column G would show
+  return {g:r.g,overlap:r.overlap,bad:r.bad,h:h,total:h.N+h.O+h.P+h.S,tmplSick:tmplSick};
+}
+
+/* ---------- the register: one object feeds the on-screen totals, the print view and the xlsx ---------- */
+function regData(){
+  var days=periodDays(),s=parse(state.start),rows=[],T={N:0,O:0,off:0,sickH:0,pph:0,fam:false,nw:0};
+  for(var i=0;i<31;i++){
+    var ms=s+i*DAY,inP=i<days.length;
+    var r={ms:ms,inP:inP,we:!isWeekday(ms),D:null,E:null,F:null,G:null,red:false};
+    if(inP){
+      var d=state.days[fmt(ms)]||{segs:[]},c=calc(d),off=c.h.P+c.h.F;
+      if(c.h.N>0){r.D=c.h.N;T.N+=c.h.N}
+      if(c.h.O>0){r.E=c.h.O;T.O+=c.h.O}
+      if(off>0){r.F=off;T.off+=off}
+      if(c.h.F>0){r.G='Family resp.';r.red=true;T.fam=true}
+      else if(c.h.S>0){r.G=c.h.S}
+      T.sickH+=c.h.S;
+      if(d.pph)T.pph++;
+      if(isWeekday(ms))T.nw++;
+    }
+    rows.push(r);
+  }
+  T.leaveDays=T.off/8.75;T.sickDays=T.sickH/8.75;
+  T.daysIn=T.nw-T.pph;T.timeIn=T.daysIn*8.75;T.total=T.N+T.off+T.sickH;
+  return {rows:rows,T:T};
+}
+
+/* ---------- render ---------- */
+function render(){
+  $('start').value=state.start;$('nm').value=state.name||'';$('emp').value=state.emp||'';
+  var days=periodDays();
+  $('periodTxt').textContent=nice(days[0])+' – '+nice(days[days.length-1])+' ('+days.length+' days)';
+  var warns=0,tmplSickTot=0,overlaps=0;
+  var host=$('days');host.textContent='';
+  days.forEach(function(ms){
+    var k=fmt(ms),d=state.days[k]||{segs:[]},c=calc(d);
+    tmplSickTot+=c.tmplSick;
+    var wd=isWeekday(ms),under=wd&&!d.pph&&c.total<8.75;
+    if(under)warns++; if(c.overlap||c.bad)overlaps++;
+    var el=document.createElement('div');
+    el.className='day'+(wd?'':' we')+(under?' bad':'');
+    var dd=document.createElement('div');dd.className='dd';
+    var b=document.createElement('b');b.textContent=nice(ms);
+    var sp=document.createElement('span');sp.textContent=WD[new Date(ms).getUTCDay()];
+    dd.appendChild(b);dd.appendChild(sp);
+    var chips=document.createElement('div');chips.className='chips';
+    var segs=(d.segs||[]).slice().sort(function(a,b){return a.s-b.s});
+    segs.forEach(function(sg){
+      var ch=document.createElement('span');ch.className='chip t-'+sg.t;
+      var i=document.createElement('i');i.textContent=sg.t;
+      ch.appendChild(i);ch.appendChild(document.createTextNode(hhmm(sg.s)+'–'+hhmm(sg.e)));
+      chips.appendChild(ch);
+    });
+    if(d.pph){var p=document.createElement('span');p.className='ph';p.textContent='PPH';chips.appendChild(p)}
+    if(!segs.length&&!d.pph){var e=document.createElement('span');e.className='empty';e.textContent=wd?'tap to fill':'—';chips.appendChild(e)}
+    var hrs=document.createElement('div');hrs.className='hrs';
+    hrs.textContent=c.total?n2(c.total):'';
+    if(under){var sm=document.createElement('small');sm.textContent='<8.75';hrs.appendChild(sm)}
+    if(sel.on){var cb=document.createElement('input');cb.type='checkbox';cb.checked=!!sel.set[k];cb.style.width='22px';cb.style.height='22px';cb.style.flex='none';cb.tabIndex=-1;el.appendChild(cb)}
+    el.appendChild(dd);el.appendChild(chips);el.appendChild(hrs);
+    el.onclick=function(){ if(sel.on){ if(sel.set[k])delete sel.set[k]; else sel.set[k]=1; render(); updDock(); } else openDay(k); };
+    host.appendChild(el);
+  });
+  var T=regData().T;
+  var tot=$('totals');tot.textContent='';
+  [['Normal',n2(T.N)+' h'],['Overtime',n2(T.O)+' h'],['Time off',n2(T.off)+' h'],['Leave days',n2(T.leaveDays)],['Sick days',n2(T.sickDays)],['PPH days',String(T.pph)],['Days in period',String(T.daysIn)],['Time in period',n2(T.timeIn)+' h'],['Total (excl. OT)',n2(T.total)+' h']].forEach(function(x){
+    var dv=document.createElement('div'),bb=document.createElement('b'),ss=document.createElement('span');
+    bb.textContent=x[1];ss.textContent=x[0];dv.appendChild(bb);dv.appendChild(ss);tot.appendChild(dv);
+  });
+  var notes=$('totalNotes');notes.textContent='';
+  function warn(t){var w=document.createElement('div');w.className='warnbox';w.textContent=t;notes.appendChild(w)}
+  if(warns)warn(warns+' weekday'+(warns>1?'s are':' is')+' under 8.75 h. Mark public holidays as PPH inside the day.');
+  if(overlaps)warn('Some days have overlapping or backwards times — later entries overwrite earlier ones.');
+  if(T.sickH>0&&Math.abs(tmplSickTot-T.sickH)>0.001)warn('Sick leave: the old Excel Precious tab divides sick slots by 2 and would show '+n2(tmplSickTot)+' h. This app prints the correct '+n2(T.sickH)+' h.');
+  fillBulk();
+}
+function fillBulk(){
+  var s=$('bulkPreset'),cur=s.value;s.textContent='';
+  state.presets.forEach(function(p,i){var o=document.createElement('option');o.value=i;o.textContent=p.name;s.appendChild(o)});
+  if(cur)s.value=cur;
+}
+function updDock(){
+  $('dockMain').hidden=sel.on;$('dockSel').hidden=!sel.on;
+  $('selCount').textContent=Object.keys(sel.set).length+' selected';
+  $('selBtn').textContent=sel.on?'Done selecting':'Select days';
+  $('selWk').hidden=!sel.on;$('selNone').hidden=!sel.on;
+}
+
+/* ---------- day editor ---------- */
+function getDay(k){if(!state.days[k])state.days[k]={segs:[]};return state.days[k]}
+function cleanDay(k){var d=state.days[k];if(d&&!d.segs.length&&!d.pph)delete state.days[k]}
+function closeSheet(){$('sheetHost').textContent='';render()}
+function mk(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+
+function openDay(k){
+  var ms=parse(k);
+  function draw(){
+    var d=getDay(k),c=calc(d);
+    var host=$('sheetHost');host.textContent='';
+    var ov=mk('div','ov');ov.onclick=function(e){if(e.target===ov){cleanDay(k);save();closeSheet()}};
+    var sh=mk('div','sheet');ov.appendChild(sh);
+    sh.appendChild(mk('h2',null,WD[new Date(ms).getUTCDay()]+' '+nice(ms)+' '+new Date(ms).getUTCFullYear()));
+    sh.appendChild(mk('div','sec','Quick fill'));
+    var pre=mk('div','pre');
+    state.presets.forEach(function(p){
+      var b=mk('button',null,p.name);b.onclick=function(){d.segs=p.segs.map(function(x){return {t:x.t,s:x.s,e:x.e}});save();draw()};pre.appendChild(b);
+    });
+    var prev=mk('button',null,'Same as previous day');
+    prev.onclick=function(){var pd=state.days[fmt(ms-DAY)];if(pd&&pd.segs.length){d.segs=pd.segs.map(function(x){return {t:x.t,s:x.s,e:x.e}});save();draw()}else toast('Previous day is empty')};
+    pre.appendChild(prev);sh.appendChild(pre);
+    sh.appendChild(mk('div','sec','Times (15-minute steps)'));
+    d.segs.forEach(function(sg,i){
+      var r=mk('div','seg');
+      var s=document.createElement('select');Object.keys(TYPES).forEach(function(t){var o=mk('option',null,TYPES[t].name);o.value=t;s.appendChild(o)});s.value=sg.t;
+      s.onchange=function(){sg.t=s.value;save();draw()};
+      var a=document.createElement('input');a.type='time';a.step=900;a.value=hhmm(sg.s);
+      a.onchange=function(){var m=toMin(a.value);sg.s=m==null?null:snap(m);save();draw()};
+      var b=document.createElement('input');b.type='time';b.step=900;b.value=hhmm(sg.e);
+      b.onchange=function(){var m=toMin(b.value);sg.e=m==null?null:snap(m);save();draw()};
+      var x=mk('button','sm danger','✕');x.setAttribute('aria-label','Remove');x.onclick=function(){d.segs.splice(i,1);save();draw()};
+      r.appendChild(s);r.appendChild(a);r.appendChild(b);r.appendChild(x);sh.appendChild(r);
+    });
+    var add=mk('button','sm','+ Add time block');
+    add.onclick=function(){
+      var last=d.segs[d.segs.length-1];
+      d.segs.push(last?{t:last.t==='N'?'O':'N',s:last.e,e:Math.min(1425,last.e+60)}:{t:'N',s:450,e:975});save();draw();
+    };
+    sh.appendChild(add);
+    sh.appendChild(mk('div','note','Total '+n2(c.total)+' h  ·  Normal '+n2(c.h.N)+'  ·  Over '+n2(c.h.O)+'  ·  Leave '+n2(c.h.P+c.h.F)+'  ·  Sick '+n2(c.h.S)));
+    if(c.overlap||c.bad)sh.appendChild(mk('div','warnbox',c.bad?'A block ends before it starts.':'Two blocks overlap — the later one wins.'));
+    var pr=mk('div','row');pr.style.marginTop='12px';
+    var cb=document.createElement('input');cb.type='checkbox';cb.checked=!!d.pph;cb.id='pphcb';cb.style.width='20px';cb.style.height='20px';
+    cb.onchange=function(){d.pph=cb.checked;save();draw()};
+    var lb=mk('label',null,'Public holiday (PPH) — counted in the PPH total');lb.htmlFor='pphcb';
+    pr.appendChild(cb);pr.appendChild(lb);sh.appendChild(pr);
+    var act=mk('div','row');act.style.marginTop='14px';
+    var sp=mk('button','sm','Save as quick fill');
+    sp.onclick=function(){
+      if(!d.segs.length){toast('Add a time block first');return}
+      var nm=d.segs.slice().sort(function(a,b){return a.s-b.s}).map(function(s){return s.t+' '+hhmm(s.s)+'-'+hhmm(s.e)}).join(' + ');
+      state.presets.push({name:nm,segs:d.segs.map(function(x){return {t:x.t,s:x.s,e:x.e}})});save();toast('Saved “'+nm+'”');draw();
+    };
+    var cl=mk('button','sm danger','Clear day');cl.onclick=function(){d.segs=[];d.pph=false;save();draw()};
+    var dn=mk('button','pri grow','Done');dn.onclick=function(){cleanDay(k);save();closeSheet()};
+    act.appendChild(sp);act.appendChild(cl);act.appendChild(dn);sh.appendChild(act);
+    if(state.presets.length){
+      sh.appendChild(mk('div','sec','Remove a quick fill'));
+      var rm=mk('div','pre');
+      state.presets.forEach(function(p,i){var b=mk('button','sm danger','✕ '+p.name);b.onclick=function(){state.presets.splice(i,1);save();draw()};rm.appendChild(b)});
+      sh.appendChild(rm);
+    }
+    host.appendChild(ov);
+  }
+  draw();
+}
+
+/* ---------- Excel register (fills your own PreciousPrint layout) ---------- */
+function b64(buf){var s='',b=new Uint8Array(buf);for(var i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s)}
+async function downloadXlsx(btn){
+  btn.disabled=true;var old=btn.textContent;btn.textContent='Building…';
+  try{
+    var R=regData(),T=R.T;
+    var wb=new ExcelJS.Workbook();
+    var tb=await (await fetch('register-template.xlsx')).arrayBuffer();
+    await wb.xlsx.load(tb);
+    var ws=wb.getWorksheet('PreciousPrint')||wb.worksheets[0];
+    ws.getCell('P2').value=state.name||'';
+    var en=Number(state.emp);ws.getCell('P3').value=(state.emp&&isFinite(en))?en:(state.emp||'');
+    ws.getCell('P4').value=periodLabel();
+    var GREY={type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F2F2'}},WHITE={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFFFF'}};
+    R.rows.forEach(function(r,i){
+      var n=7+i;
+      if(r.inP){var dt=new Date(r.ms);ws.getCell(n,1).value=dt;ws.getCell(n,2).value=dt;ws.getCell(n,3).value=dt}
+      if(r.D!=null)ws.getCell(n,4).value=r.D;
+      if(r.E!=null)ws.getCell(n,5).value=r.E;
+      if(r.F!=null)ws.getCell(n,6).value=r.F;
+      if(r.G!=null)ws.getCell(n,7).value=r.G;
+      // assign a fresh style object per cell: ExcelJS shares style objects between cells of the same template style
+      for(var col=2;col<=16;col++){
+        var c=ws.getCell(n,col),st=Object.assign({},c.style);
+        st.fill=(r.inP&&r.we)?GREY:WHITE;
+        if(r.red&&(col===6||col===7))st.font=Object.assign({},c.style.font,{color:{argb:'FFFF0000'}});
+        c.style=st;
+      }
+    });
+    ws.getCell('E39').value=T.N;ws.getCell('E40').value=T.O;ws.getCell('E41').value=T.off;
+    ws.getCell('E42').value=T.leaveDays;ws.getCell('E43').value=T.sickDays;ws.getCell('E44').value=T.pph;
+    if(T.fam)ws.getCell('G41').value='Family resp.';
+    ws.getCell('T38').value=T.daysIn;ws.getCell('T39').value=T.timeIn;ws.getCell('T40').value=T.total;
+    // logo (it is a picture inside cell B1 in the original)
+    try{
+      var lb=await (await fetch('logo.jpg')).arrayBuffer();
+      var id=wb.addImage({base64:b64(lb),extension:'jpeg'});
+      ws.addImage(id,{tl:{col:1,row:0},br:{col:5,row:4},editAs:'twoCell'});
+    }catch(e){}
+    ws.pageSetup=Object.assign({},ws.pageSetup,{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:1,printArea:'B1:P45'});
+    var out=await wb.xlsx.writeBuffer();
+    // ExcelJS writes the print area as $B1:$P45; put back the exact B1:P45 range your template uses
+    try{
+      var z=await JSZip.loadAsync(out),wx=await z.file('xl/workbook.xml').async('string');
+      wx=wx.replace(/(<definedName name="_xlnm\.Print_Area"[^>]*>)[^<]*(<\/definedName>)/,function(m,a,b){return a+"'PreciousPrint'!$B$1:$P$45"+b});
+      z.file('xl/workbook.xml',wx);
+      out=await z.generateAsync({type:'uint8array',compression:'DEFLATE'});
+    }catch(e){}
+    var blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='Attendance Register '+(state.name||'').replace(/[^A-Za-z0-9 ]/g,'').trim()+' '+periodLabel()+'.xlsx';
+    document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000);
+    toast('Excel file downloaded');
+  }catch(e){toast('Could not build the file: '+(e&&e.message||e))}
+  btn.disabled=false;btn.textContent=old;
+}
+
+/* ---------- printable register ---------- */
+var CW=[8.14,4,8.43,10.71,9.29,9.29,5.29,8.86,9.29,10.71,9.29,9.29,20.57,15.71,15.71];
+function el(tag,cls,txt,attrs){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;if(attrs)Object.keys(attrs).forEach(function(k){e.setAttribute(k,attrs[k])});return e}
+function buildRegister(){
+  var R=regData(),T=R.T,root=$('prReg');root.textContent='';
+  var tbl=el('table'),cg=el('colgroup'),tot=CW.reduce(function(a,b){return a+b},0);
+  CW.forEach(function(w){var c=el('col');c.style.width=(w/tot*100)+'%';cg.appendChild(c)});
+  tbl.appendChild(cg);
+  function tr(h){var r=el('tr');r.style.height=h+'px';tbl.appendChild(r);return r}
+  function td(r,cls,txt,span,rs){var c=el('td',cls,txt);if(span)c.colSpan=span;if(rs)c.rowSpan=rs;r.appendChild(c);return c}
+  // rows 1-4 header block
+  var r1=tr(29);
+  var lg=td(r1,'g',null,4,4);var im=el('img');im.src='logo.jpg';im.alt='';im.style.cssText='max-width:100%;max-height:112px;display:block;margin:0 auto';lg.appendChild(im);
+  td(r1,'g ttl','ATTENDANCE REGISTER',9,4);
+  td(r1,'g',null,2);
+  var r2=tr(29);td(r2,'g lbl','INIT AND SURNAME:');td(r2,'g val',state.name||'');
+  var r3=tr(29);td(r3,'g lbl','EMPLOYEE No:');td(r3,'g val',state.emp||'');
+  var r4=tr(29);td(r4,'g lbl','PERIOD:');td(r4,'g val',periodLabel());
+  // rows 5-6 column headings
+  var r5=tr(41);
+  ['B5','C5','D5','E5','F5','G5','H5','I5','J5','K5','L5','M5','N5'].forEach(function(k){
+    var c=td(r5,'g',null,0,2);var d=el('div','rot',HDR[k]);c.appendChild(d);
+  });
+  var os=td(r5,'g',HDR.O5.replace(/\s{3,}/g,'\n').trim(),2);os.style.fontSize='8pt';os.style.whiteSpace='pre-line';
+  var r6=tr(154);td(r6,'gd',HDR.O6.trim());var p6=td(r6,'gd',HDR.P6.trim());p6.style.fontSize='8pt';
+  // 31 data rows
+  R.rows.forEach(function(r){
+    var row=tr(33);if(r.inP&&r.we)row.className='we';
+    td(row,'dn',r.inP?WDL[new Date(r.ms).getUTCDay()]:'');
+    td(row,'dt',r.inP?String(new Date(r.ms).getUTCDate()).padStart(2,'0'):'');
+    [r.D,r.E,r.F,r.G].forEach(function(v,i){
+      var c=td(row,'nm',v==null?'':(typeof v==='number'?v.toFixed(2):v));
+      if(r.red&&i>=2){c.className+=' red'}
+      if(typeof v==='string'){c.style.fontSize='9pt'}
+    });
+    for(var k=0;k<9;k++)td(row,'');
+  });
+  var box=el('div');box.style.cssText='width:1153px';
+  box.appendChild(tbl);
+  // totals block
+  var tt=el('table','tt'),cg2=cg.cloneNode(true);tt.appendChild(cg2);
+  function trow(l,v,u,note){
+    var r=el('tr');r.style.height='26px';tt.appendChild(r);
+    var c1=td(r,'l',l,3);var c2=td(r,'v',v);var c3=td(r,'u',u);var c4=td(r,'n',note||'',4);
+    return {c2:c2};
+  }
+  var pad=el('tr');pad.style.height='14px';tt.appendChild(pad);pad.appendChild(el('td'));
+  trow('NORMAL TIME:',T.N.toFixed(2),'Hrs');
+  trow('OVER TIME:',T.O.toFixed(2),'Hrs');
+  var o=trow('TIME OFF:',T.off.toFixed(2),'Hrs',T.fam?'Family resp.':'');o.c2.className+=' red';
+  trow('LEAVE:',T.leaveDays.toFixed(2),'Days');
+  trow('SICKLEAVE:',T.sickDays.toFixed(2),'Days');
+  trow('PPH:',String(T.pph),'Days');
+  box.appendChild(tt);
+  root.appendChild(box);
+  var h=root.offsetHeight||1600;
+  $('prBox').style.setProperty('--h',h+'px');
+}
+function openPrint(){
+  closeSheet();
+  buildRegister();
+  var s=Math.min(.62,(Math.min(window.innerWidth,900)-16)/1153);
+  $('prev').style.setProperty('--s',s);
+  $('prev').classList.add('on');$('prev').scrollTop=0;
+  // reflow height now that it is visible
+  $('prBox').style.setProperty('--h',($('prReg').scrollHeight||1600)+'px');
+}
+function closePrint(){$('prev').classList.remove('on')}
+
+/* ---------- Precious-tab grid (optional) ---------- */
+function buildTSV(){return periodDays().map(function(ms){return slotsFor(state.days[fmt(ms)]).g.join('\t')}).join('\n')}
+function rowOf(ms){return 2+Math.round((ms-TEMPLATE_ROW1_DATE)/DAY)}
+
+function openExport(){
+  var days=periodDays(),first=days[0],r=rowOf(first),last=r+days.length-1;
+  var inRange=r>=2&&last<=247,tsv=buildTSV();
+  var host=$('sheetHost');host.textContent='';
+  var ov=mk('div','ov');ov.onclick=function(e){if(e.target===ov)closeSheet()};
+  var sh=mk('div','sheet');ov.appendChild(sh);
+  sh.appendChild(mk('h2',null,'Export / print'));
+  sh.appendChild(mk('div','note','The register has the same layout as your PreciousPrint tab: weekday, date, normal, overtime, time off, sick, totals.'));
+  var st=mk('div','stack');st.style.marginTop='10px';
+  var b1=mk('button','pri','Print / Save as PDF');b1.onclick=openPrint;
+  var b2=mk('button',null,'Download Excel register (.xlsx)');b2.onclick=function(){downloadXlsx(b2)};
+  st.appendChild(b1);st.appendChild(b2);sh.appendChild(st);
+  sh.appendChild(mk('div','sec','Optional: fill your own workbook'));
+  sh.appendChild(mk('div','note',inRange?('Copy this grid, open the Precious tab in your workbook, tap the cell in column I on row '+r+' ('+nice(first)+') and paste. It fills I'+r+' to CZ'+last+'.'):'The dates are outside rows 2–247 of your template; find the row for '+nice(first)+' and paste into its column I cell.'));
+  var ta=document.createElement('textarea');ta.value=tsv;ta.readOnly=true;ta.hidden=true;ta.wrap='off';
+  var cp=mk('button',null,'Copy Precious-tab grid');cp.style.marginTop='8px';
+  cp.onclick=function(){
+    function fb(){ta.hidden=false;ta.focus();ta.select();try{document.execCommand('copy');toast('Copied')}catch(e){toast('Select the text and copy it')}}
+    try{navigator.clipboard.writeText(tsv).then(function(){toast('Copied')},fb)}catch(e){fb()}
+  };
+  sh.appendChild(cp);sh.appendChild(ta);
+  sh.appendChild(mk('div','sec','Backup'));
+  sh.appendChild(mk('div','note','Entries are saved in this browser only. Copy the backup to restore them on another phone.'));
+  var bk=document.createElement('textarea');bk.value=JSON.stringify(state);
+  sh.appendChild(bk);
+  var br=mk('div','row');br.style.marginTop='8px';
+  var cb=mk('button','sm','Copy backup');cb.onclick=function(){bk.select();try{navigator.clipboard.writeText(bk.value).then(function(){toast('Backup copied')},function(){document.execCommand('copy')})}catch(e){try{document.execCommand('copy')}catch(_){}}};
+  var rb=mk('button','sm','Restore from box');rb.onclick=function(){try{var o=JSON.parse(bk.value);if(!o||!o.days||!o.start)throw 0;state=Object.assign({start:'2026-11-26',name:'',emp:'',days:{},presets:DEFAULT_PRESETS},o);if(!state.presets||!state.presets.length)state.presets=DEFAULT_PRESETS;save();toast('Restored');closeSheet()}catch(e){toast('That is not a valid backup')}};
+  br.appendChild(cb);br.appendChild(rb);sh.appendChild(br);
+  var dn=mk('button',null,'Close');dn.style.cssText='margin-top:12px;width:100%';dn.onclick=closeSheet;sh.appendChild(dn);
+  host.appendChild(ov);
+}
+
+var tt;function toast(m){var t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(function(){t.hidden=true},2600)}
+
+/* ---------- wiring ---------- */
+$('start').onchange=function(){if($('start').value){state.start=$('start').value;save();render()}};
+$('nm').onchange=function(){state.name=$('nm').value;save()};
+$('emp').onchange=function(){state.emp=$('emp').value;save()};
+$('selBtn').onclick=function(){sel.on=!sel.on;if(!sel.on)sel.set={};updDock();render()};
+$('selWk').onclick=function(){periodDays().forEach(function(ms){if(isWeekday(ms))sel.set[fmt(ms)]=1});updDock();render()};
+$('selNone').onclick=function(){sel.set={};updDock();render()};
+$('bulkApply').onclick=function(){
+  var p=state.presets[+$('bulkPreset').value];if(!p)return;
+  var ks=Object.keys(sel.set);if(!ks.length){toast('Select some days first');return}
+  ks.forEach(function(k){getDay(k).segs=p.segs.map(function(x){return {t:x.t,s:x.s,e:x.e}})});
+  save();toast('Applied to '+ks.length+' day'+(ks.length>1?'s':''));sel.set={};updDock();render();
+};
+$('bulkClear').onclick=function(){
+  var ks=Object.keys(sel.set);if(!ks.length){toast('Select some days first');return}
+  ks.forEach(function(k){delete state.days[k]});save();sel.set={};updDock();render();
+};
+$('exportBtn').onclick=openExport;
+$('prPrint').onclick=function(){window.print()};
+$('prClose').onclick=closePrint;
+
+load();render();updDock();
+window.__ts={regData:regData,buildRegister:buildRegister,downloadXlsx:downloadXlsx,getState:function(){return state},setState:function(s){state=s;save();render()}};
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+})();
+</script>
+</body>
+</html>
