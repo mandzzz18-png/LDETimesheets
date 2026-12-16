@@ -1,26 +1,56 @@
-# Timesheet Filler
+# Timesheet app (staff fill in, office collects)
 
-A phone app for filling in the monthly attendance register. Enter start and end times per day; it works out the 15-minute slots, the monthly totals, and produces the register in the same layout as the PreciousPrint tab.
+Staff open a personal link on their phone, fill in their hours like on the paper form, and press Send.
+You and one colleague sign in (PIN), see who has handed in, mark timesheets received / return them / sent to accounts,
+and print or download each person's attendance register in the PreciousPrint layout.
 
-## Put it on GitHub Pages (works from a phone browser)
+All data lives in ONE Google Sheet that only you and your colleague can open.
 
-1. On github.com create a new repository, for example `timesheet-filler`.
-2. Add file > Upload files, and upload **every file in this folder** (all of them sit in one folder, no sub-folders). Commit.
-3. Settings > Pages > Source: "Deploy from a branch", Branch: `main`, folder `/ (root)`. Save.
-4. After a minute the app is at `https://<your-username>.github.io/timesheet-filler/`.
-5. Open it in Chrome on your phone, then menu > Install app (or Add to Home screen).
+## Setup (about 20 minutes, once)
 
-## Using it
+### 1. Make the Google Sheet and add the script
+1. In Google Drive create a new Google Sheet. Name it "Timesheets".
+2. Menu **Extensions > Apps Script**. Delete the sample code, paste the whole of `google-script.txt`, click Save.
+3. Go back to the sheet and reload the page. A **Timesheets** menu appears.
+4. **Timesheets > 1. Set up sheets**. Allow the permissions when Google asks
+   (Advanced > Go to project > Allow). It creates the Staff, Admins, Submissions and Config sheets.
 
-- Set "Period starts" (the 26th), your name and employee number.
-- Tap a day, pick a quick fill (or add time blocks), tick PPH for public holidays.
-- Export / print: **Print / Save as PDF** gives the register ready to print or hand in; **Download Excel register** gives the same page as an .xlsx.
-- Entries are saved in the browser on that phone. Use the backup box in Export to move them.
+### 2. Add people
+- **Admins** sheet: you and your colleague, one row each: Name and a PIN. Use 6 or more digits.
+- **Staff** sheet: one row per person: Name, Employee No, Normal day hours (8.75, or 8.5 for those who work 8.5). Leave Code empty.
+- **Timesheets > 2. Generate staff codes**. Each person gets a 6-letter code.
+- Share the sheet (Share button) with your colleague as Editor. Do not share it with anyone else.
+- To stop someone: type No in their Active column.
 
-## Files
+### 3. Connect the app to the sheet
+1. In Apps Script click **Deploy > New deployment**, type **Web app**.
+   Execute as: **Me**. Who has access: **Anyone**. Deploy and copy the **Web app URL**.
+2. On GitHub open `config.js`, click the pencil, paste the URL between the quotes of `scriptUrl`, commit.
 
-- `index.html` the app
-- `register-template.xlsx` one-sheet copy of your PreciousPrint layout (edit this if the template changes)
-- `logo.jpg` the logo from the register header
-- `exceljs.min.js`, `jszip.min.js` libraries used to build the .xlsx
-- `manifest.webmanifest`, `sw.js`, `icon-*.png` make it installable and usable offline
+### 4. Put the app on GitHub Pages
+1. New repository on github.com, e.g. `timesheet-app`. Add file > Upload files: upload every file from this folder (all in one folder). Commit.
+2. Settings > Pages > Deploy from a branch > `main` / root > Save. After a minute the app is at
+   `https://YOUR-NAME.github.io/timesheet-app/`.
+3. In the Google Sheet, **Config** sheet, put that address in cell B1. The **Personal link** column in the Staff sheet now shows each person's link.
+
+### 5. Send people their link
+Copy each person's Personal link from the Staff sheet and WhatsApp it to them. They open it, then:
+- **Android:** Chrome menu (three dots) > Install app (or tap the Install button the app shows).
+- **iPhone:** open the link in **Safari**, tap Share (square with arrow) > Add to Home Screen.
+After that it opens like a normal app and remembers who they are. If they ever need to type their code, it is shown under their name.
+
+## Every month
+1. Staff fill in and press **Send to office** (they can change and re-send until you mark it received).
+2. You open `https://YOUR-NAME.github.io/timesheet-app/?admin` (save it as a bookmark / home screen icon), enter your PIN.
+3. Tap a person: check the days, then **Received**, or **Return** with a note (they see the note and can fix it).
+4. **Print all** gives one register per person (Save as PDF or print). **Copy summary** pastes a totals table into Excel.
+5. Mark **sent to accounts** when done. Received timesheets are locked for staff.
+
+## Good to know
+- Sick time prints as the hours entered (a full 8.75 h sick day prints 8.75). Your old Excel sheet would print 17.75 for that; if finance says that is the intended rule, set `sickRule: 'template'` in `config.js`. Everything else on the register follows the template exactly.
+- A timesheet can be changed by whoever has that person's link, so treat links like passwords. If a link leaks, clear that person's Code in the Staff sheet and run Generate staff codes again, then send the new link.
+- After 8 wrong PIN attempts the office sign-in pauses for 15 minutes.
+- No signal? Staff can still fill in; hours are kept on the phone and Send works once they have internet.
+- Public holidays for 2026 and 2027 are in `config.js`; "Fill empty weekdays" marks them as public holidays. Add later years there.
+- Changing the script later: Apps Script > Deploy > Manage deployments > pencil > New version > Deploy (the URL stays the same).
+- `register-template.xlsx` is the one-sheet copy of the PreciousPrint layout used for the Excel download.
