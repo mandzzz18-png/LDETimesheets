@@ -50,7 +50,7 @@ button:disabled{opacity:.5}
 .per button{width:48px;padding:0;font-size:22px}
 /* paper-like month table */
 .tbl{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.tr{display:grid;grid-template-columns:70px repeat(4,1fr);align-items:center;min-height:50px;border-top:1px solid var(--line);cursor:pointer}
+.tr{display:grid;grid-template-columns:70px 1fr 1fr 1.4fr;align-items:center;min-height:50px;border-top:1px solid var(--line);cursor:pointer}
 .tr.th{position:sticky;top:0;z-index:2;background:var(--accbg);color:var(--acc);font-size:12px;font-weight:800;text-transform:uppercase;min-height:38px;border-top:0;cursor:default}
 .tr>div{padding:4px 6px;text-align:center}
 .tr>div:first-child{text-align:left;padding-left:12px;line-height:1.15}
@@ -63,7 +63,7 @@ button:disabled{opacity:.5}
 .tr .v.l{color:var(--blue)}
 .tr .v.s{color:var(--red)}
 .tr .v.f{color:#7a4aa8}
-.tr .ph{grid-column:2 / span 4;font-weight:700;color:var(--acc);text-align:center}
+.tr .ph{grid-column:2 / span 3;font-weight:700;color:var(--acc);text-align:center}
 .bot{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:6}
 .bot .in{max-width:560px;margin:0 auto}
 .sum{display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px;gap:6px;flex-wrap:wrap}
@@ -87,6 +87,13 @@ button:disabled{opacity:.5}
 label.f{display:block;font-size:13px;color:var(--mut);margin:0 0 4px}
 .inst{background:var(--accbg);color:var(--ink);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
 .inst b{color:var(--acc)}
+.big button.sel{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:700}
+.tsel{font-size:20px;font-weight:700}
+.tr .v.nt{font-size:13px;font-weight:700}
+.tr .v.u{color:#8a5a00}
+.dl{gap:12px}
+.dl span:last-child{text-align:right}
+.dl.bad{color:var(--warn)}
 
 /* printable register (mirrors the PreciousPrint tab) */
 #prev{--s:.33;display:none;position:fixed;inset:0;z-index:30;background:#e9e9e9;overflow:auto}
@@ -136,7 +143,7 @@ label.f{display:block;font-size:13px;color:var(--mut);margin:0 0 4px}
 <script>
 (function(){
 'use strict';
-var CFG=Object.assign({scriptUrl:'',periodStartDay:26,dayHours:8.75,sickRule:'actual',holidays:[]},window.TS_CONFIG||{});
+var CFG=Object.assign({scriptUrl:'',periodStartDay:26,dayHours:8.75,sickRule:'actual',lunchMinutes:0,holidays:[]},window.TS_CONFIG||{});
 // The register's rules are fixed by finance. Sick time is printed the way the Excel template's Precious tab works it out:
 // sick slots / 2, plus 0.25 when that reaches 8.5 or more (so a full 8.75 h sick day prints as 17.75).
 function printedSick(h){if(CFG.sickRule!=='template')return h;var v=h*2;return v>=8.5?v+0.25:v}
@@ -144,7 +151,7 @@ var HDR={"B5": " Day of week", "C5": "DATE", "D5": "NORMAL TIME (8, 8.25, 9, 9.2
 var DAY=86400000,WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],WDL=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 var KEYS=['N','O','P','S','F'];
 var S={view:'landing',code:'',staff:null,start:'',days:{},sub:null,sentJSON:'{}',offline:false,busy:false,
-       admin:{pin:'',name:'',start:'',list:null}};
+       admin:{pin:'',name:'',start:'',list:null},lastTimes:null};
 var $=function(id){return document.getElementById(id)};
 
 /* ---------- tiny DOM helper (text is always set as text, never as HTML) ---------- */
@@ -181,16 +188,19 @@ function defaultPeriod(){
 function n2(x){return (Math.round(x*100)/100).toString()}
 
 /* ---------- day model ---------- */
-function zero(){return {N:0,O:0,P:0,S:0,F:0,pph:0}}
+// N normal, O overtime, P leave, S sick, F family responsibility, U unpaid leave (hours); pph public holiday;
+// a / b = start / finish time (HH:MM), c = comment
+function zero(){return {N:0,O:0,P:0,S:0,F:0,U:0,pph:0,a:'',b:'',c:''}}
 function dayOf(days,k){return Object.assign(zero(),days[k]||{})}
-function isEmpty(d){return !(d.N||d.O||d.P||d.S||d.F||d.pph)}
-function canon(days){var o={};Object.keys(days).sort().forEach(function(k){var d=dayOf(days,k);if(!isEmpty(d))o[k]=[d.N,d.O,d.P,d.S,d.F,d.pph?1:0]});return JSON.stringify(o)}
+function isEmpty(d){return !(d.N||d.O||d.P||d.S||d.F||d.U||d.pph)}
+function covered(d){return d.N+d.P+d.S+d.F+d.U}
+function canon(days){var o={};Object.keys(days).sort().forEach(function(k){var d=dayOf(days,k);if(!isEmpty(d))o[k]=[d.N,d.O,d.P,d.S,d.F,d.U,d.pph?1:0,d.a,d.b,d.c]});return JSON.stringify(o)}
 function totals(days,start,std){
-  var T={N:0,O:0,off:0,S:0,Sp:0,pph:0,fam:false,nw:0,short:[]};
+  var T={N:0,O:0,off:0,S:0,Sp:0,pph:0,U:0,famH:0,fam:false,nw:0,short:[]};
   periodDays(start).forEach(function(ms){
     var k=fmt(ms),d=dayOf(days,k);
-    T.N+=d.N;T.O+=d.O;T.off+=d.P+d.F;T.S+=d.S;T.Sp+=printedSick(d.S);if(d.pph)T.pph++;if(d.F>0)T.fam=true;
-    if(isWeekday(ms)){T.nw++;if(!d.pph&&d.N+d.P+d.S+d.F<(std||CFG.dayHours)-0.001)T.short.push(ms)}
+    T.N+=d.N;T.O+=d.O;T.off+=d.P+d.F;T.S+=d.S;T.U+=d.U;T.famH+=d.F;T.Sp+=printedSick(d.S);if(d.pph)T.pph++;if(d.F>0)T.fam=true;
+    if(isWeekday(ms)){T.nw++;if(!d.pph&&covered(d)<(std||CFG.dayHours)-0.001)T.short.push(ms)}
   });
   T.leaveDays=T.off/CFG.dayHours;T.sickDays=T.Sp/CFG.dayHours;T.sickDaysRaw=T.S/CFG.dayHours;T.daysIn=T.nw-T.pph;T.timeIn=T.daysIn*CFG.dayHours;T.total=T.N+T.off+T.Sp;
   return T;
@@ -282,7 +292,8 @@ async function loadStaff(code,period){
   var d=loadDraft();
   var serverDays=S.sub?S.sub.days:{};
   S.sentJSON=canon(serverDays);
-  if(d&&(!S.sub||d.savedAt>Date.parse(S.sub.submittedAt||0)))S.days=d.days;else S.days=serverDays;
+  if(d&&(!S.sub||d.savedAt>Date.parse(S.sub.submittedAt||0)))S.days=d.days;else S.days=JSON.parse(JSON.stringify(serverDays));
+  if(!locked())autoHolidays();
   S.view='staff';render();
 }
 function locked(){return S.sub&&(S.sub.status==='Approved'||S.sub.status==='Sent to accounts')}
@@ -298,19 +309,27 @@ function statusBanner(){
   if(s.status==='Sent to accounts')return h('div',{class:'banner ok'},'✓ Sent to accounts. It is locked.');
   return h('div',{class:'banner info'},'Sent to the office on '+new Date(s.submittedAt).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'. You can still change it and send again.');
 }
+function dayNote(d){
+  var lab={P:'Leave',U:'Unpaid leave',S:'Sick leave',F:'Family resp.'},t=[];
+  ['P','U','S','F'].forEach(function(x){if(d[x]>0)t.push(lab[x])});
+  if(!t.length)return {text:(d.N&&!d.a)?n2(d.N)+' h':'',cls:''};
+  var away=(d.N+d.O)===0;
+  return {text:(away?'':'Short: ')+t.join(', '),cls:d.S?'s':(d.F?'f':(d.U?'u':'l'))};
+}
 function viewStaff(){
-  var std=S.staff.std,days=periodDays(S.start),T=totals(S.days,S.start,std),lk=locked();
-  var rows=[h('div',{class:'tr th'},h('div',null,'Day'),h('div',null,'Normal'),h('div',null,'Over-time'),h('div',null,'Leave'),h('div',null,'Sick'))];
+  var std=S.staff.std,days=periodDays(S.start),lk=locked(),need=0,done=0;
+  var rows=[h('div',{class:'tr th'},h('div',null,'Day'),h('div',null,'Start'),h('div',null,'Finish'),h('div',null,'Note'))];
   days.forEach(function(ms){
-    var k=fmt(ms),d=dayOf(S.days,k),wd=isWeekday(ms),short=wd&&!d.pph&&d.N+d.P+d.S+d.F<std-0.001;
-    var r=h('div',{class:'tr'+(wd?'':' we')+(short?' bad':''),onclick:function(){if(!lk)openDay(k);else toast('This timesheet is locked')}},
+    var k=fmt(ms),d=dayOf(S.days,k),wd=isWeekday(ms),inc=wd&&!d.pph&&covered(d)<std-0.001;
+    if(wd&&!d.pph){need++;if(!inc)done++}
+    var r=h('div',{class:'tr'+(wd?'':' we')+(inc?' bad':''),onclick:function(){if(!lk)openDay(k);else toast('This timesheet is locked')}},
       h('div',{class:'d'},h('b',null,String(new Date(ms).getUTCDate())),h('span',null,WD[new Date(ms).getUTCDay()])));
     if(d.pph)r.appendChild(h('div',{class:'ph'},'Public holiday'));
     else{
-      r.appendChild(h('div',{class:'v'},d.N?n2(d.N):''));
-      r.appendChild(h('div',{class:'v o'},d.O?n2(d.O):''));
-      r.appendChild(h('div',{class:'v '+(d.F?'f':'l')},d.P+d.F?n2(d.P+d.F):''));
-      r.appendChild(h('div',{class:'v s'},d.S?n2(d.S):''));
+      var nt=dayNote(d);
+      r.appendChild(h('div',{class:'v'},d.a||''));
+      r.appendChild(h('div',{class:'v'},d.b||''));
+      r.appendChild(h('div',{class:'v nt '+nt.cls},nt.text));
     }
     rows.push(r);
   });
@@ -326,53 +345,100 @@ function viewStaff(){
         h('b',null,periodText(S.start)),
         h('button',{'aria-label':'Next period',onclick:function(){shift(1)}},'›')),
       statusBanner(),
-      lk?null:h('div',{class:'row',style:'margin-bottom:10px'},
-        h('button',{class:'grow',onclick:fillWeekdays},'Fill empty weekdays with '+n2(std)+' h'),
-        h('button',{onclick:function(){openPrint([{staff:S.staff,start:S.start,days:S.days}])}},'My register')),
       h('div',{class:'tbl'},rows),
-      h('p',{class:'mut'},'Tap a day to change it. An orange dot means fewer than '+n2(std)+' hours on a weekday.')),
+      h('p',{class:'mut'},'Tap a day to fill it in. An orange dot means that day still needs to be filled in.'),
+      h('div',{class:'row',style:'margin-bottom:10px'},h('button',{onclick:function(){openPrint([{staff:S.staff,start:S.start,days:S.days}])}},'My register'))),
     h('div',{class:'bot'},h('div',{class:'in'},
-      h('div',{class:'sum'},h('span',null,'Normal ',h('b',null,n2(T.N))),h('span',null,'Over-time ',h('b',null,n2(T.O))),h('span',null,'Leave ',h('b',null,n2(T.leaveDays)+' d')),h('span',null,'Sick ',h('b',null,n2(T.sickDaysRaw)+' d'))),
+      h('div',{class:'sum'},h('span',null,'Days filled in ',h('b',null,done+' of '+need))),
       btnSend)));
 }
 function shift(n){saveDraft();var p=addMonths(S.start,n);S.start=p;loadStaff(S.code,p)}
-function fillWeekdays(){
-  var std=S.staff.std,hol={};(CFG.holidays||[]).forEach(function(x){hol[x]=1});var n=0;
-  periodDays(S.start).forEach(function(ms){var k=fmt(ms);if(!isWeekday(ms))return;var d=dayOf(S.days,k);if(!isEmpty(d))return;
-    if(hol[k])S.days[k]=Object.assign(zero(),{pph:1});else S.days[k]=Object.assign(zero(),{N:std});n++});
-  saveDraft();render();toast(n?('Filled '+n+' day'+(n>1?'s':'')+'. Now fix any leave, sick or overtime days.'):'Nothing to fill');
+// public holidays are filled in automatically, so staff never have to think about them
+function autoHolidays(){
+  var hol={};(CFG.holidays||[]).forEach(function(x){hol[x]=1});
+  periodDays(S.start).forEach(function(ms){var k=fmt(ms);
+    if(isWeekday(ms)&&hol[k]&&isEmpty(dayOf(S.days,k)))S.days[k]=Object.assign(zero(),{pph:1})});
 }
 
 /* ---------- staff: day sheet ---------- */
+function pad2(n){return String(n).padStart(2,'0')}
+function toMin(t){var p=String(t||'').split(':');return p.length===2?(+p[0])*60+(+p[1]):NaN}
+function hm(hrs){var m=Math.round(hrs*60),H=Math.floor(m/60),M=m%60;return H+' h'+(M?' '+M+' min':'')}
+function timeSelect(val,onch){
+  var sel=h('select',{class:'tsel'});
+  sel.appendChild(h('option',{value:''},'Choose time'));
+  for(var m=240;m<=1380;m+=15){var t=pad2(Math.floor(m/60))+':'+pad2(m%60);sel.appendChild(h('option',{value:t},t))}
+  sel.value=val||'';
+  sel.onchange=function(){onch(sel.value)};
+  return sel;
+}
 function openDay(k){
-  var ms=parse(k),std=S.staff.std,d=dayOf(S.days,k);
-  function commit(){if(isEmpty(d))delete S.days[k];else S.days[k]=d;saveDraft();$('layer').textContent='';render()}
-  function draw(){
-    var ov=h('div',{class:'ov',onclick:function(e){if(e.target===ov)commit()}});
-    function setAll(v){d=Object.assign(zero(),v);draw()}
-    function stepper(key,label,hint){
-      var inp=h('input',{type:'number',inputmode:'decimal',step:'0.25',min:'0',max:'24',value:d[key]||0});
-      function set(v){v=Math.max(0,Math.min(24,Math.round((+v||0)*4)/4));d[key]=v;if(v&&d.pph)d.pph=0;inp.value=v}
-      inp.onchange=function(){set(inp.value)};
-      return h('div',{class:'stp'},h('label',null,label,hint?h('small',null,hint):null),
-        h('button',{'aria-label':'less',onclick:function(){set((+inp.value||0)-0.25)}},'−'),inp,
-        h('button',{'aria-label':'more',onclick:function(){set((+inp.value||0)+0.25)}},'+'));
+  var ms=parse(k),std=S.staff.std,old=dayOf(S.days,k),lunch=CFG.lunchMinutes||0;
+  var st={mode:'',a:old.a,b:old.b,kind:'',c:old.c};
+  if(old.pph)st.mode='pph';
+  else if(old.N>0||old.O>0){st.mode='work';st.kind=old.P>0?'P':(old.U>0?'U':'')}
+  else if(old.P||old.S||old.F||old.U){st.mode='away';st.kind=old.S?'S':(old.F?'F':'P')}
+  if(!st.a&&!st.b&&S.lastTimes){st.a=S.lastTimes.a;st.b=S.lastTimes.b}
+  function hours(){var a=toMin(st.a),b=toMin(st.b);if(isNaN(a)||isNaN(b))return null;var m=b-a-lunch;return m>0?m/60:0}
+  function close(){$('layer').textContent=''}
+  function finish(){saveDraft();close();render()}
+  function save(){
+    var d=zero();
+    if(st.mode==='pph'){d.pph=1}
+    else if(st.mode==='work'){
+      var H=hours();
+      if(!H){toast(H===0?'The finish time must be after the start time':'Choose your start and finish time');return}
+      d.a=st.a;d.b=st.b;d.N=Math.min(H,std);d.O=H>std+0.001?Math.floor((H-std)*4)/4:0;
+      if(H<std-0.001){
+        if(!st.kind){toast('Choose Leave or Unpaid leave for the rest of the day');return}
+        d[st.kind]=Math.round((std-H)*100)/100;d.c=st.c.trim();
+      }
+      S.lastTimes={a:st.a,b:st.b};
     }
-    var sh=h('div',{class:'sheet'},
-      h('div',{class:'sp'},h('h2',null,WDL[new Date(ms).getUTCDay()]+' '+nice(ms)),h('button',{class:'pri sm',onclick:commit},'Done')),
-      h('div',{class:'mut',style:'margin-bottom:8px'},'Tap what kind of day it was:'),
-      h('div',{class:'big'},
-        h('button',{onclick:function(){setAll({N:std,O:d.O})}},'Normal day'),
-        h('button',{onclick:function(){setAll({P:std})}},'Leave day'),
-        h('button',{onclick:function(){setAll({S:std})}},'Sick day'),
-        h('button',{onclick:function(){setAll({F:std})}},'Family responsibility'),
-        h('button',{onclick:function(){setAll({pph:1})}},'Public holiday'),
-        h('button',{class:'danger',onclick:function(){setAll({})}},'Clear day')),
-      d.pph?h('div',{class:'banner ok'},'Public holiday: no hours needed.'):null,
-      h('div',{class:'mut',style:'margin-bottom:8px'},'Or type the hours (steps of a quarter hour):'),
-      stepper('N','Normal hours'),stepper('O','Overtime hours','only the extra hours you worked'),
-      stepper('P','Leave hours'),stepper('F','Family responsibility hours'),stepper('S','Sick hours'));
-    ov.appendChild(sh);put($('layer'),ov);
+    else if(st.mode==='away'){
+      if(!st.kind){toast('Choose the reason you were not at work');return}
+      d[st.kind]=std;d.c=st.c.trim();
+    }
+    else{toast('Choose "I came to work" or "I was not at work"');return}
+    if(isEmpty(d))delete S.days[k];else S.days[k]=d;
+    finish();
+  }
+  function draw(){
+    var H=hours(),short=st.mode==='work'&&H!==null&&H>0&&H<std-0.001,kids=[];
+    function kindBtn(code,label,wide){
+      return h('button',{class:st.kind===code?'sel':'',style:wide?'grid-column:1 / -1':null,onclick:function(){st.kind=code;draw()}},label);
+    }
+    kids.push(h('div',{class:'sp',style:'margin-bottom:10px'},h('h2',{style:'margin:0'},WDL[new Date(ms).getUTCDay()]+' '+nice(ms)),h('button',{class:'sm',onclick:close},'Cancel')));
+    kids.push(h('div',{class:'big'},
+      h('button',{class:st.mode==='work'?'sel':'',onclick:function(){if(st.mode!=='work'){st.mode='work';st.kind=''}draw()}},'I came to work'),
+      h('button',{class:st.mode==='away'?'sel':'',onclick:function(){if(st.mode!=='away'){st.mode='away';st.kind=''}draw()}},'I was not at work')));
+    if(st.mode==='work'){
+      kids.push(h('label',{class:'f'},'I started at'),timeSelect(st.a,function(v){st.a=v;draw()}),
+        h('div',{style:'height:10px'}),
+        h('label',{class:'f'},'I finished at'),timeSelect(st.b,function(v){st.b=v;draw()}));
+      if(H===0)kids.push(h('div',{class:'banner warn',style:'margin-top:12px'},'The finish time must be after the start time.'));
+      else if(H!==null&&!short)kids.push(h('div',{class:'banner ok',style:'margin-top:12px'},'✓ Full day ('+hm(H)+')'));
+      else if(short){
+        kids.push(h('div',{class:'banner warn',style:'margin-top:12px'},'You worked '+hm(H)+'. That is '+hm(std-H)+' short. What about the rest of the day?'));
+        kids.push(h('div',{class:'big'},kindBtn('P','Leave'),kindBtn('U','Unpaid leave')));
+      }
+    }
+    if(st.mode==='away'){
+      kids.push(h('div',{class:'mut',style:'margin-bottom:8px'},'Why were you not at work?'));
+      kids.push(h('div',{class:'big'},kindBtn('P','Leave'),kindBtn('S','Sick leave'),kindBtn('F','Family responsibility',true)));
+    }
+    if(st.mode==='pph')kids.push(h('div',{class:'banner ok'},'Public holiday: nothing to fill in.'));
+    if(st.mode==='away'||short){
+      var ta=h('textarea',{rows:'2',maxlength:'200',placeholder:'Comment (optional)',value:st.c});
+      ta.oninput=function(){st.c=ta.value};
+      kids.push(ta);
+    }
+    kids.push(h('button',{class:'pri',style:'width:100%;margin-top:14px;min-height:56px;font-size:17px',onclick:save},'Save day'));
+    kids.push(h('div',{class:'row',style:'margin-top:10px'},
+      h('button',{class:'grow sm',onclick:function(){st.mode='pph';st.kind='';draw()}},'Public holiday'),
+      h('button',{class:'grow sm danger',onclick:function(){delete S.days[k];finish()}},'Clear day')));
+    var ov=h('div',{class:'ov',onclick:function(e){if(e.target===ov)close()}},h('div',{class:'sheet'},kids));
+    put($('layer'),ov);
   }
   draw();
 }
@@ -389,7 +455,7 @@ function trySend(){
   var T=totals(S.days,S.start,S.staff.std);
   if(T.short.length){
     var list=T.short.slice(0,6).map(function(ms){return nice(ms)}).join(', ')+(T.short.length>6?' …':'');
-    confirmBox(T.short.length+' weekday'+(T.short.length>1?'s have':' has')+' fewer than '+n2(S.staff.std)+' hours','Days: '+list+'. Is that right?','Send anyway',doSend);
+    confirmBox(T.short.length+' day'+(T.short.length>1?'s are':' is')+' not filled in','Days: '+list+'. Send anyway?','Send anyway',doSend);
   }else doSend();
 }
 async function doSend(){
@@ -432,7 +498,7 @@ function viewAdmin(){
     var T=x.sub?totals(x.sub.days,S.admin.start,x.std):null;
     return h('div',{class:'card',style:'cursor:pointer',onclick:function(){openAdminDetail(x)}},
       h('div',{class:'sp'},h('b',null,x.name),statusPill(x.sub)),
-      T?h('div',{class:'mut',style:'margin-top:4px'},'Normal '+n2(T.N)+' · OT '+n2(T.O)+' · Leave '+n2(T.leaveDays)+' d · Sick '+n2(T.sickDays)+' d'+(T.short.length?' · '+T.short.length+' short day'+(T.short.length>1?'s':''):'')):h('div',{class:'mut',style:'margin-top:4px'},'Nothing received yet'));
+      T?h('div',{class:'mut',style:'margin-top:4px'},'Normal '+n2(T.N)+' · OT '+n2(T.O)+' · Leave '+n2(T.leaveDays)+' d · Sick '+n2(T.sickDays)+' d'+(T.U?' · Unpaid '+n2(T.U)+' h':'')+(T.short.length?' · '+T.short.length+' short day'+(T.short.length>1?'s':''):'')):h('div',{class:'mut',style:'margin-top:4px'},'Nothing received yet'));
   });
   return h('div',{class:'wrap'},
     h('div',{class:'sp'},h('h1',null,'Timesheets'),h('button',{class:'link',onclick:function(){S.admin.pin='';try{sessionStorage.removeItem('ts2_pin')}catch(e){}S.view='adminLogin';render()}},'Sign out')),
@@ -449,11 +515,11 @@ function viewAdmin(){
     cards.length?cards:h('p',{class:'mut'},'No staff found. Add people in the Staff sheet and generate their codes.'));
 }
 function copySummary(){
-  var rows=[['Name','Employee no','Status','Normal hrs','Overtime hrs','Time off hrs','Leave days','Sick days','PPH days','Sent']];
+  var rows=[['Name','Employee no','Status','Normal hrs','Overtime hrs','Time off hrs','Leave days','Sick days','PPH days','Unpaid hrs','Family hrs','Sent']];
   S.admin.list.forEach(function(x){
-    if(!x.sub){rows.push([x.name,x.emp,'Not sent','','','','','','','']);return}
+    if(!x.sub){rows.push([x.name,x.emp,'Not sent','','','','','','','','','']);return}
     var T=totals(x.sub.days,S.admin.start,x.std);
-    rows.push([x.name,x.emp,x.sub.status,n2(T.N),n2(T.O),n2(T.off),n2(T.leaveDays),n2(T.sickDays),T.pph,x.sub.submittedAt?x.sub.submittedAt.slice(0,16).replace('T',' '):'']);
+    rows.push([x.name,x.emp,x.sub.status,n2(T.N),n2(T.O),n2(T.off),n2(T.leaveDays),n2(T.sickDays),T.pph,n2(T.U),n2(T.famH),x.sub.submittedAt?x.sub.submittedAt.slice(0,16).replace('T',' '):'']);
   });
   var tsv=rows.map(function(r){return r.join('\t')}).join('\n');
   function fb(){var ta=h('textarea',{style:'height:140px',readonly:true,value:tsv});put($('layer'),h('div',{class:'ov'},h('div',{class:'sheet'},h('p',null,'Select all and copy:'),ta,h('button',{class:'pri',style:'width:100%;margin-top:8px',onclick:function(){$('layer').textContent=''}},'Close'))));ta.focus();ta.select()}
@@ -470,8 +536,13 @@ function openAdminDetail(x){
   var detail=[];
   if(sub){
     Object.keys(sub.days).sort().forEach(function(k){var d=dayOf(sub.days,k),ms=parse(k),parts=[];
-      if(d.pph)parts.push('Public holiday');if(d.N)parts.push(n2(d.N)+' normal');if(d.O)parts.push(n2(d.O)+' OT');if(d.P)parts.push(n2(d.P)+' leave');if(d.F)parts.push(n2(d.F)+' family');if(d.S)parts.push(n2(d.S)+' sick');
-      detail.push(h('div',{class:'dl'},h('span',null,WD[new Date(ms).getUTCDay()]+' '+nice(ms)),h('span',null,parts.join(' · '))))});
+      var bad=isWeekday(ms)&&!d.pph&&covered(d)<x.std-0.001;
+      if(d.pph)parts.push('Public holiday');
+      if(d.a&&d.b)parts.push(d.a+'–'+d.b);
+      if(d.N)parts.push(n2(d.N)+' normal');if(d.O)parts.push(n2(d.O)+' OT');if(d.P)parts.push(n2(d.P)+' leave');
+      if(d.U)parts.push(n2(d.U)+' unpaid');if(d.F)parts.push(n2(d.F)+' family');if(d.S)parts.push(n2(d.S)+' sick');
+      if(d.c)parts.push('“'+d.c+'”');
+      detail.push(h('div',{class:'dl'+(bad?' bad':'')},h('span',null,WD[new Date(ms).getUTCDay()]+' '+nice(ms)),h('span',null,parts.join(' · '))))});
   }
   var st=sub&&sub.status;
   var ov=h('div',{class:'ov',onclick:function(e){if(e.target===ov)$('layer').textContent=''}},
@@ -479,8 +550,9 @@ function openAdminDetail(x){
       h('div',{class:'sp'},h('h2',null,x.name),statusPill(sub)),
       h('div',{class:'mut'},'Employee no '+(x.emp||'-')+(sub&&sub.submittedAt?' · sent '+new Date(sub.submittedAt).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'')),
       sub&&sub.reviewedBy?h('div',{class:'mut'},'Last action by '+sub.reviewedBy):null,
-      T?h('div',{class:'stat'},h('div',null,h('b',null,n2(T.N)),h('span',null,'Normal h')),h('div',null,h('b',null,n2(T.O)),h('span',null,'Overtime h')),h('div',null,h('b',null,n2(T.off)),h('span',null,'Time off h')),
-        h('div',null,h('b',null,n2(T.leaveDays)),h('span',null,'Leave days')),h('div',null,h('b',null,n2(T.sickDays)),h('span',null,'Sick days')),h('div',null,h('b',null,T.pph),h('span',null,'PPH days'))):h('p',null,'Nothing received yet.'),
+      T?h('div',{class:'stat'},[[n2(T.N),'Normal h'],[n2(T.O),'Overtime h'],[n2(T.off),'Time off h'],
+          [n2(T.leaveDays),'Leave days'],[n2(T.sickDays),'Sick days'],[T.pph,'PPH days'],
+          [n2(T.U),'Unpaid h'],[n2(T.famH),'Family h'],[T.short.length,'Out of balance']].map(function(p){return h('div',null,h('b',null,String(p[0])),h('span',null,p[1]))})):h('p',null,'Nothing received yet.'),
       T&&T.S>0&&Math.abs(T.Sp-T.S)>0.001?h('div',{class:'banner info'},'Sick time: '+n2(T.S)+' h entered. The register prints '+n2(T.Sp)+' h, using the fixed template rule.'):null,
       T&&T.short.length?h('div',{class:'banner warn'},T.short.length+' weekday'+(T.short.length>1?'s':'')+' under '+n2(x.std)+' h: '+T.short.slice(0,8).map(nice).join(', ')):null,
       sub?h('div',null,

@@ -7,7 +7,8 @@ var SH = { staff: 'Staff', admins: 'Admins', subs: 'Submissions', cfg: 'Config' 
 var STAFF_HDR = ['Name', 'Employee No', 'Normal day hours', 'Code', 'Active', 'Personal link'];
 var ADMIN_HDR = ['Name', 'PIN'];
 var SUB_HDR = ['Key', 'Name', 'Employee No', 'Period start', 'Status', 'Submitted at', 'Normal hrs', 'Overtime hrs',
-  'Time off hrs', 'Leave days', 'Sick days', 'PPH days', 'Note to staff', 'Reviewed by', 'Reviewed at', 'Days (JSON)'];
+  'Time off hrs', 'Leave days', 'Sick days', 'PPH days', 'Note to staff', 'Reviewed by', 'Reviewed at', 'Days (JSON)',
+  'Unpaid hrs', 'Family hrs'];
 var LOCKED = ['Approved', 'Sent to accounts'];
 var REVIEW = ['Approved', 'Returned', 'Sent to accounts', 'Submitted'];
 
@@ -31,6 +32,12 @@ function setupSheets() {
     if (s.getLastRow() === 0) {
       s.getRange(1, 1, 1, hdr.length).setValues([hdr]);
       s.setFrozenRows(1);
+    } else {
+      // older sheets: add any new columns at the end
+      var have = s.getRange(1, 1, 1, Math.max(1, s.getLastColumn())).getValues()[0];
+      hdr.forEach(function (name) {
+        if (have.indexOf(name) < 0) { s.getRange(1, have.length + 1).setValue(name); have.push(name); }
+      });
     }
     return s;
   }
@@ -139,20 +146,26 @@ function num_(x) {
   return Math.round(n * 100) / 100;
 }
 
+function time_(v) {
+  v = String(v === undefined || v === null ? '' : v).trim();
+  return /^\d{2}:\d{2}$/.test(v) ? v : '';
+}
+
 function cleanDays_(days, start) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new Error('Bad period');
   var p = start.split('-'), s = Date.UTC(+p[0], +p[1] - 1, +p[2]);
-  var out = {}, t = { N: 0, O: 0, off: 0, S: 0, pph: 0 };
+  var out = {}, t = { N: 0, O: 0, off: 0, S: 0, pph: 0, U: 0, famH: 0 };
   Object.keys(days || {}).forEach(function (k) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
     var q = k.split('-'), ms = Date.UTC(+q[0], +q[1] - 1, +q[2]);
     var off = Math.round((ms - s) / 86400000);
     if (off < 0 || off > 31) return;
     var d = days[k] || {};
-    var x = { N: num_(d.N), O: num_(d.O), P: num_(d.P), S: num_(d.S), F: num_(d.F), pph: d.pph ? 1 : 0 };
-    if (!(x.N || x.O || x.P || x.S || x.F || x.pph)) return;
+    var x = { N: num_(d.N), O: num_(d.O), P: num_(d.P), S: num_(d.S), F: num_(d.F), U: num_(d.U), pph: d.pph ? 1 : 0,
+      a: time_(d.a), b: time_(d.b), c: String(d.c || '').replace(/[\r\n]+/g, ' ').slice(0, 200) };
+    if (!(x.N || x.O || x.P || x.S || x.F || x.U || x.pph)) return;
     out[k] = x;
-    t.N += x.N; t.O += x.O; t.off += x.P + x.F; t.S += x.S; t.pph += x.pph;
+    t.N += x.N; t.O += x.O; t.off += x.P + x.F; t.S += x.S; t.pph += x.pph; t.U += x.U; t.famH += x.F;
   });
   return { days: out, t: t };
 }
@@ -201,7 +214,8 @@ var ACTIONS = {
         'Submitted at': now, 'Normal hrs': c.t.N, 'Overtime hrs': c.t.O, 'Time off hrs': c.t.off,
         'Leave days': Math.round(c.t.off / 8.75 * 100) / 100, 'Sick days': Math.round(c.t.S / 8.75 * 100) / 100,
         'PPH days': c.t.pph, 'Note to staff': '', 'Reviewed by': '', 'Reviewed at': '',
-        'Days (JSON)': JSON.stringify(c.days)
+        'Days (JSON)': JSON.stringify(c.days),
+        'Unpaid hrs': Math.round(c.t.U * 100) / 100, 'Family hrs': Math.round(c.t.famH * 100) / 100
       });
       return { ok: true, status: 'Submitted', submittedAt: now };
     } finally { lock.releaseLock(); }

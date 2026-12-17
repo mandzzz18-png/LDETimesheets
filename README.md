@@ -1,6 +1,6 @@
 # Timesheet app (staff fill in, office collects)
 
-Staff open a personal link on their phone, fill in their hours like on the paper form, and press Send.
+Staff open a personal link on their phone and, for each day, say whether they came to work. If they did they pick the time they started and finished (if short of a full day they choose Leave or Unpaid leave for the rest); if not they pick Leave, Sick leave or Family responsibility and can add a comment. Then they press Send. Public holidays fill in by themselves. The office sees the times, comments and which days do not balance.
 You and one colleague sign in (PIN), see who has handed in, mark timesheets received / return them / sent to accounts,
 and print or download each person's attendance register in the PreciousPrint layout.
 
@@ -47,6 +47,9 @@ After that it opens like a normal app and remembers who they are. If they ever n
 5. Mark **sent to accounts** when done. Received timesheets are locked for staff.
 
 ## Good to know
+- Overtime is worked out automatically: anything over the normal day hours (8.75 unless set otherwise on the Staff sheet) counts as overtime. Unpaid leave is kept in the sheet and the office view but is not a column on the printed register.
+- If staff have an unpaid lunch that is not part of the 8.75 hours, set `lunchMinutes` in `config.js` (for example 30).
+- After changing the script: Timesheets > 1. Set up sheets (adds the new Unpaid hrs and Family hrs columns), then Deploy > Manage deployments > pencil > New version > Deploy. Update the script BEFORE uploading the new app files.
 - Sick time prints as the hours entered (a full 8.75 h sick day prints 8.75). Your old Excel sheet would print 17.75 for that; if finance says that is the intended rule, set `sickRule: 'template'` in `config.js`. Everything else on the register follows the template exactly.
 - A timesheet can be changed by whoever has that person's link, so treat links like passwords. If a link leaks, clear that person's Code in the Staff sheet and run Generate staff codes again, then send the new link.
 - After 8 wrong PIN attempts the office sign-in pauses for 15 minutes.

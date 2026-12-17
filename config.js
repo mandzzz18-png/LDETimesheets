@@ -7,6 +7,10 @@ window.TS_CONFIG = {
   // Pay period starts on this day of the month (26 = 26th to 25th)
   periodStartDay: 26,
 
+  // Unpaid lunch taken off each worked day, in minutes (0 = hours worked is simply finish minus start).
+  // Example: 30 if staff clock in and out but 30 minutes lunch is not paid.
+  lunchMinutes: 0,
+
   // Hours that count as one leave / sick day when totals are shown in days
   dayHours: 8.75,
 
