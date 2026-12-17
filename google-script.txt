@@ -16,6 +16,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Timesheets')
     .addItem('1. Set up sheets', 'setupSheets')
     .addItem('2. Generate staff codes', 'generateCodes')
+    .addItem('3. Build employee tabs', 'buildEmployeeTabs')
     .addToUi();
 }
 
@@ -270,4 +271,267 @@ function doPost(e) {
 
 function doGet() {
   return ContentService.createTextOutput('Timesheet service is running.');
+}
+
+
+/* =====================================================================
+   EMPLOYEE TABS  (Timesheets > 3. Build employee tabs)
+   For every staff member with a submitted timesheet this makes two tabs:
+     "<Name>"        the data tab: one row per date, same columns as the personal tab in the Excel template
+     "<Name> Print"  the attendance register, same layout as the template's print tab, reading from the data tab
+   ===================================================================== */
+var PERIOD_DAY = 26;
+var SLOT_COL0 = 9;      // column I = 00:00
+var SLOTS = 96;         // 15-minute slots, I..CZ
+var COL_FAM = 105, COL_UNP = 106, COL_A = 107, COL_B = 108, COL_C = 109;   // DA, DB, DC, DD, DE
+var RESERVED = ['staff', 'admins', 'submissions', 'config'];
+var PRINT_HDR = {
+  B5: ' Day of week', C5: 'DATE', D5: 'NORMAL TIME (8, 8.25, 9, 9.25, 12) ',
+  E5: 'OVERTIME HOURS \n(only book actual hours and minutes according to the guideline below)',
+  F5: 'TIME OFF ORDINARY (Accumulates to 8.25 hours = 1 day leave will be subtracted from leave credit)  ',
+  G5: 'TIME OFF MEDICAL \n(Accumulates to 8.25 hours = 1 day  uncertified sick leave will be subtracted from sickleave credit)  ',
+  H5: 'STANDBY (mark with a X for each day on standby)                   ',
+  I5: 'CALLOUT s per shift (do not mark the hours here , only the number of callouts) ',
+  J5: 'ACTUAL HOURS WORKED ON CALL OUT',
+  K5: 'SHIFT\nD =Normal Day\nM = Morning\nA = Afternoon\nN = Night',
+  L5: 'FATIGUE HOURS\n(hours worked in 8 hour period before next shift commences \u2013 only applicable to Day shift Employees)',
+  M5: 'DUSTY SHIFT (Only applicable to COM  Pension Fund employees) Book shift hours here - ',
+  N5: "EMPLOYEE'S SIGNATURE ",
+  O5: "SUPERVISOR'S SIGNATURE                                                                                                Required for ordinary time and for overtime ",
+  O6: 'ORDINARY TIME ', P6: 'OVERTIME  - Each entry must be signed by Supervisor         '
+};
+
+function p2_(n) { return ('0' + n).slice(-2); }
+function ymd_(ms) { var d = new Date(ms); return d.getUTCFullYear() + '-' + p2_(d.getUTCMonth() + 1) + '-' + p2_(d.getUTCDate()); }
+function utc_(s) { var p = s.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); }
+function periodDays_(start) {
+  var s = utc_(start), d = new Date(s), e = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()) - 86400000, o = [];
+  for (var t = s; t <= e; t += 86400000) o.push(ymd_(t));
+  return o;
+}
+function periodLabel_(start) {
+  var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], d = periodDays_(start);
+  function f(k) { var x = new Date(utc_(k)); return x.getUTCDate() + m[x.getUTCMonth()]; }
+  return f(d[0]) + '-' + f(d[d.length - 1]);
+}
+function defaultPeriodStart_() {
+  var n = new Date(), t = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - 5 * 86400000, d = new Date(t);
+  var mo = d.getUTCDate() >= PERIOD_DAY ? d.getUTCMonth() : d.getUTCMonth() - 1;
+  return ymd_(Date.UTC(d.getUTCFullYear(), mo, PERIOD_DAY));
+}
+function colA1_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function q_(name) { return "'" + String(name).replace(/'/g, "''") + "'"; }
+
+/* the 96 slot codes for one day */
+function slotsFor_(d, std) {
+  var s = [], seq = [], i;
+  for (i = 0; i < SLOTS; i++) s.push('');
+  function add(code, hrs) { var n = Math.round((Number(hrs) || 0) * 4); for (var k = 0; k < n; k++) seq.push(code); }
+  add('normal', d.N); add('over', d.O); add('lve-pln', d.P); add('unpaid', d.U); add('Lve-sck', d.S); add('lve-frs', d.F);
+  if (d.pph) add('PPH', std);
+  if (seq.length > SLOTS) seq.length = SLOTS;
+  var start = 30, m = /^(\d\d):(\d\d)$/.exec(d.a || '');
+  if (m) start = Math.min(SLOTS - 1, (+m[1]) * 4 + Math.floor((+m[2]) / 15));
+  if (start + seq.length > SLOTS) start = SLOTS - seq.length;
+  for (i = 0; i < seq.length; i++) s[start + i] = seq[i];
+  return s;
+}
+
+/* one ledger row: columns B..DE (108 values) for sheet row r */
+function ledgerRow_(r, dateStr, d, std) {
+  d = d || {};
+  var p = dateStr.split('-'), sl = SLOT_COL0, last = SLOT_COL0 + SLOTS - 1;
+  var rng = '$' + colA1_(sl) + r + ':$' + colA1_(last) + r;
+  function cnt(col) { return '=COUNTIF(' + rng + ',' + colA1_(col) + '$1)/4'; }
+  var row = [
+    '=DATE(' + (+p[0]) + ',' + (+p[1]) + ',' + (+p[2]) + ')',
+    '=IF(AND(WEEKDAY($B' + r + ',2)<6,SUM(D' + r + ':H' + r + ')+DA' + r + '+DB' + r + '<' + std + '-0.001),"ERROR",SUM(D' + r + ':H' + r + ')+DA' + r + '+DB' + r + ')',
+    cnt(4), cnt(5), cnt(6), cnt(7), cnt(8)
+  ];
+  row = row.concat(slotsFor_(d, std));
+  row.push(cnt(COL_FAM), cnt(COL_UNP), d.a || '', d.b || '', d.c || '');
+  return row;
+}
+
+/* the formulas of the print tab; returns {main: A7:G(6+n) formulas, cells: [[a1, value], ...]} */
+function printCells_(dataTab, start, n, std, name, emp) {
+  var Q = q_(dataTab), main = [], i, r;
+  function vl(r, k) { return 'VLOOKUP($A' + r + ',' + Q + '!$B:$G,' + k + ',FALSE)'; }
+  function fam(r) { return 'IFERROR(INDEX(' + Q + '!$DA:$DA,MATCH($A' + r + ',' + Q + '!$B:$B,0)),0)'; }
+  var d0 = start.split('-');
+  for (i = 0; i < n; i++) {
+    r = 7 + i;
+    var a = i === 0 ? '=DATE(' + (+d0[0]) + ',' + (+d0[1]) + ',' + (+d0[2]) + ')' : '=A' + (r - 1) + '+1';
+    var plain = function (k) { return '=IF(IFERROR(' + vl(r, k) + ',0)=0,"",' + vl(r, k) + ')'; };
+    var off = 'IFERROR(' + vl(r, 5) + ',0)+' + fam(r);
+    main.push([a, '=A' + r, '=A' + r, plain(3), plain(4), '=IF(' + off + '=0,"",' + off + ')',
+      '=IF(' + fam(r) + '>0,"Family resp.",IF(IFERROR(' + vl(r, 6) + ',0)=0,"",' + vl(r, 6) + '))']);
+  }
+  var end = 'A' + (6 + n);
+  var win = Q + '!$B:$B,">="&$A$7,' + Q + '!$B:$B,"<="&$' + 'A$' + (6 + n);
+  var cells = [
+    ['P2', name], ['P3', /^\d+$/.test(String(emp)) ? Number(emp) : emp], ['P4', periodLabel_(start)],
+    ['E39', '=SUM(D7:D37)'], ['E40', '=SUM(E7:E37)'], ['E41', '=SUM(F7:F37)'], ['E42', '=E41/' + std],
+    ['E43', '=SUM(G7:G37)/' + std],
+    ['E44', '=SUMIFS(' + Q + '!$H:$H,' + win + ')/' + std],
+    ['E45', '=SUMIFS(' + Q + '!$DB:$DB,' + win + ')'],
+    ['S38', 'Days in month'], ['T38', '=NETWORKDAYS(A7,' + end + ')-E44'],
+    ['S39', 'Time in month'], ['T39', '=T38*' + std],
+    ['S40', 'Total'], ['T40', '=SUM(E39,E41)+(E43*' + std + ')'],
+    ['S41', 'Difference'], ['T41', '=T40+E45-T39']
+  ];
+  return { main: main, cells: cells };
+}
+
+function tabNames_(staffRows) {
+  var used = {}, out = {};
+  staffRows.forEach(function (r) {
+    var base = String(r.name).replace(/[\[\]\*\/\\\?:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || r.code;
+    var nm = base;
+    if (RESERVED.indexOf(nm.toLowerCase()) >= 0 || used[nm.toLowerCase()]) nm = (base + ' ' + (r.emp || r.code)).slice(0, 70);
+    used[nm.toLowerCase()] = 1;
+    out[r.code] = nm;
+  });
+  return out;
+}
+
+function buildEmployeeTabs() {
+  var ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActive();
+  var def = defaultPeriodStart_();
+  var ans = ui.prompt('Build employee tabs',
+    'Which pay period? Type the first day, like ' + def + ' (the period runs to the day before the same date next month).\n' +
+    'Leave empty to use ' + def + '.\nThe period rows in the employee tabs and the Print tabs are rewritten.', ui.ButtonSet.OK_CANCEL);
+  if (ans.getSelectedButton() !== ui.Button.OK) return;
+  var start = String(ans.getResponseText() || '').trim() || def;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) { ui.alert('Please type the date as year-month-day, for example ' + def); return; }
+  var staff = [], subs = {};
+  table_(SH.subs).rows.forEach(function (r) { subs[str_(r['Key'])] = r; });
+  table_(SH.staff).rows.forEach(function (r) {
+    if (!r['Name'] || !isActive_(r['Active']) || !str_(r['Code'])) return;
+    var std = Number(r['Normal day hours']);
+    staff.push({ name: str_(r['Name']), emp: str_(r['Employee No']), code: str_(r['Code']).toUpperCase(), std: std > 0 && std <= 24 ? std : 8.75 });
+  });
+  var names = tabNames_(staff), done = [], missing = [], tz = ss.getSpreadsheetTimeZone();
+  var logo = null;
+  try {
+    var base = String(sheet_(SH.cfg).getRange('B1').getValue() || '').trim();
+    if (base) logo = UrlFetchApp.fetch(base.replace(/\/?(\?.*)?$/, '/') + 'logo.jpg', { muteHttpExceptions: true }).getBlob();
+    if (logo && logo.getContentType().indexOf('image') !== 0) logo = null;
+  } catch (e) { logo = null; }
+  staff.forEach(function (st) {
+    var sub = subs[st.code + '|' + start];
+    if (!sub) { missing.push(st.name); return; }
+    var days = {};
+    try { days = JSON.parse(sub['Days (JSON)'] || '{}'); } catch (e) {}
+    var tab = names[st.code];
+    buildLedger_(ss, tab, start, days, st.std, tz);
+    buildPrint_(ss, tab, start, st, logo);
+    done.push(st.name + (str_(sub['Status']) === 'Returned' ? ' (returned to staff)' : ''));
+  });
+  ui.alert('Done for ' + done.length + ' staff.\n\n' + (done.length ? done.join('\n') : '') +
+    (missing.length ? '\n\nNo timesheet submitted yet for: ' + missing.join(', ') : ''));
+}
+
+function buildLedger_(ss, tab, start, days, std, tz) {
+  var s = ss.getSheetByName(tab), isNew = !s;
+  if (!s) s = ss.insertSheet(tab);
+  var lastCol = COL_C;
+  if (s.getMaxColumns() < COL_C) s.insertColumnsAfter(s.getMaxColumns(), COL_C - s.getMaxColumns());
+  if (s.getMaxRows() < 2000) s.insertRowsAfter(s.getMaxRows(), 2000 - s.getMaxRows());
+  if (isNew || s.getLastRow() === 0) {
+    var hdr = ['Date:', 'Total', 'Normal', 'Over', 'lve-pln', 'Lve-sck', 'PPH'], i;
+    for (i = 0; i < SLOTS; i++) hdr.push(p2_(Math.floor(i / 4)) + ':' + p2_((i % 4) * 15));
+    hdr.push('lve-frs', 'unpaid', 'Start', 'Finish', 'Comment');
+    s.getRange(1, 2, 1, hdr.length).setNumberFormat('@').setValues([hdr]).setFontWeight('bold');
+    s.setFrozenRows(1); s.setFrozenColumns(8);
+    s.setColumnWidth(1, 20); s.setColumnWidth(2, 90);
+    s.setColumnWidths(3, 6, 60);
+    s.setColumnWidths(SLOT_COL0, SLOTS, 42);
+    s.setColumnWidths(COL_FAM, 2, 60); s.setColumnWidths(COL_A, 2, 55); s.setColumnWidth(COL_C, 300);
+    s.getRange('B2:B2000').setNumberFormat('ddd d mmm yyyy');
+    s.getRange('C2:H2000').setNumberFormat('0.00');
+    s.getRange('DA2:DB2000').setNumberFormat('0.00');
+    s.getRange('DC2:DD2000').setNumberFormat('@');
+    var rules = [], rg = s.getRange('I2:CZ2000');
+    [['normal', '#B7E1CD'], ['over', '#F9CB9C'], ['lve-pln', '#A4C2F4'], ['lve-frs', '#D9D2E9'],
+     ['Lve-sck', '#EA9999'], ['PPH', '#CCCCCC'], ['unpaid', '#FFE599']].forEach(function (c) {
+      rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(c[0]).setBackground(c[1]).setRanges([rg]).build());
+    });
+    rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('ERROR').setBackground('#FF0000').setFontColor('#FFFFFF')
+      .setRanges([s.getRange('C2:C2000')]).build());
+    s.setConditionalFormatRules(rules);
+  }
+  var last = s.getLastRow(), rowOf = {};
+  if (last >= 2) {
+    s.getRange(2, 2, last - 1, 1).getValues().forEach(function (v, k) {
+      if (v[0] instanceof Date) rowOf[Utilities.formatDate(v[0], tz, 'yyyy-MM-dd')] = k + 2;
+    });
+  }
+  var next = Math.max(last + 1, 2);
+  periodDays_(start).forEach(function (k) {
+    var r = rowOf[k];
+    if (!r) { r = next++; }
+    s.getRange(r, 2, 1, lastCol - 1).setValues([ledgerRow_(r, k, days[k], std)]);
+  });
+}
+
+function buildPrint_(ss, tab, start, st, logo) {
+  var name = tab + ' Print', old = ss.getSheetByName(name), idx = null;
+  if (old) { idx = old.getIndex(); ss.deleteSheet(old); }
+  var s = ss.insertSheet(name);
+  if (idx) ss.setActiveSheet(s), ss.moveActiveSheet(idx);
+  var n = periodDays_(start).length, pc = printCells_(tab, start, n, st.std, st.name, st.emp), i;
+  if (s.getMaxRows() < 46) s.insertRowsAfter(s.getMaxRows(), 46 - s.getMaxRows());
+  if (s.getMaxColumns() < 21) s.insertColumnsAfter(s.getMaxColumns(), 21 - s.getMaxColumns());
+  s.setHiddenGridlines(true);
+  var green = '#E2EFD9', dark = '#339966', all = s.getRange('A1:T45');
+  all.setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
+  // widths (characters -> pixels) and heights (points -> pixels)
+  var w = { 1: 10.71, 2: 8.14, 3: 4, 4: 8.43, 5: 10.71, 6: 9.29, 7: 9.29, 8: 5.29, 9: 8.86, 10: 9.29, 11: 10.71, 12: 9.29, 13: 9.29, 14: 20.57, 15: 15.71, 16: 15.71, 19: 13, 20: 10 };
+  Object.keys(w).forEach(function (c) { s.setColumnWidth(+c, Math.round(w[c] * 7 + 5)); });
+  s.setRowHeights(1, 4, 29); s.setRowHeight(5, 41); s.setRowHeight(6, 154); s.setRowHeights(7, 38, 33);
+  // header block
+  var hb = s.getRange('B1:P6').setBackground(green);
+  s.getRange('B1:E4').merge(); s.getRange('F1:N4').merge();
+  var f1 = s.getRange('F1'); f1.setValue('ATTENDANCE REGISTER').setFontFamily('Aharoni').setFontSize(38).setFontWeight('bold').setHorizontalAlignment('center');
+  ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'].forEach(function (c) { s.getRange(c + '5:' + c + '6').merge(); });
+  s.getRange('O5:P5').merge();
+  Object.keys(PRINT_HDR).forEach(function (a) {
+    var r = s.getRange(a); r.setValue(PRINT_HDR[a]).setFontSize(8).setHorizontalAlignment('center').setWrap(true);
+    if (/^[B-M]5$/.test(a)) r.setTextRotation(90);
+  });
+  s.getRange('O6:P6').setBackground(dark);
+  s.getRange('O2').setValue('INIT AND SURNAME:'); s.getRange('O3').setValue('EMPLOYEE No:'); s.getRange('O4').setValue('PERIOD:');
+  s.getRange('O2:O4').setFontSize(8).setHorizontalAlignment('right');
+  pc.cells.slice(0, 3).forEach(function (c) { s.getRange(c[0]).setValue(c[1]).setHorizontalAlignment('left'); });
+  // body
+  s.getRange(7, 1, n, 7).setValues(pc.main);
+  s.getRange('A7:A37').setFontSize(9).setFontColor('#999999').setNumberFormat('dd/mm/yyyy');
+  s.getRange('B7:B37').setNumberFormat('dddd').setFontSize(7);
+  s.getRange('C7:C37').setNumberFormat('dd');
+  s.getRange('D7:G37').setNumberFormat('0.00');
+  s.getRange('B7:P37').setHorizontalAlignment('center').setBorder(true, true, true, true, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID);
+  s.getRange('B1:P37').setBorder(true, true, true, true, null, null, '#000000', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+  s.getRange('B5:P6').setBorder(null, null, null, null, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID);
+  s.setConditionalFormatRules([SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$G7="Family resp."')
+    .setFontColor('#FF0000').setRanges([s.getRange('G7:G37')]).build()]);
+  // totals
+  var lab = [['D39', 'NORMAL TIME:', 'Hrs'], ['D40', 'OVER TIME:', 'Hrs'], ['D41', 'TIME OFF:', 'Hrs'], ['D42', 'LEAVE:', 'Days'],
+    ['D43', 'SICKLEAVE:', 'Days'], ['D44', 'PPH:', 'Days'], ['D45', 'UNPAID:', 'Hrs']];
+  lab.forEach(function (l, k) {
+    var r = 39 + k;
+    s.getRange(r, 4).setValue(l[1]).setFontWeight('bold').setHorizontalAlignment('right');
+    s.getRange(r, 6).setValue(l[2]).setHorizontalAlignment('left');
+    s.getRange(r, 4, 1, 3).setFontFamily('Calibri').setFontSize(14);
+  });
+  pc.cells.slice(3).forEach(function (c) {
+    var r = s.getRange(c[0]).setValue(c[1]);
+    if (/^E\d+$/.test(c[0])) r.setFontFamily('Calibri').setFontSize(14).setHorizontalAlignment('right').setNumberFormat('0.00');
+    else r.setFontFamily('Calibri').setFontSize(11).setFontColor('#666666');
+  });
+  s.getRange('G41').setValue('Family resp. is included in time off').setFontSize(8).setFontColor('#666666');
+  s.getRange('S38:S41').setHorizontalAlignment('right');
+  s.getRange('T38:T41').setNumberFormat('0.00');
+  if (logo) { try { s.insertImage(logo, 2, 1).setWidth(190).setHeight(100); } catch (e) {} }
+  // page setup: print B1:P45, one page
 }

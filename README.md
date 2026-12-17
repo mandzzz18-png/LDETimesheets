@@ -46,6 +46,12 @@ After that it opens like a normal app and remembers who they are. If they ever n
 4. **Print all** gives one register per person (Save as PDF or print). **Copy summary** pastes a totals table into Excel.
 5. Mark **sent to accounts** when done. Received timesheets are locked for staff.
 
+## Monthly: employee tabs and print tab
+Each month, once staff have sent their timesheets: in the Google Sheet choose **Timesheets > 3. Build employee tabs**, type the first day of the period (for example 2026-11-26, or leave empty for the current one) and press OK. The first time, Google asks you to allow the script again (it also fetches the logo).
+- **"<Name>"** is the data tab, laid out like the personal tab in your Excel template: one row per date, Total / Normal / Over / lve-pln / Lve-sck / PPH, then the 15-minute slots from 00:00 to 23:45. The extra columns after the slots are lve-frs, unpaid, Start, Finish and Comment. Weekdays that do not add up to the normal day show ERROR in red. Each month's rows are added underneath the previous month.
+- **"<Name> Print"** is the attendance register in the template layout. It reads from the data tab by date, so you can print it or copy it as it is. In Google Sheets: File > Print > Current sheet > Fit to width. Family responsibility shows in red as "Family resp." and its hours are included in Time off. Unpaid hours show on an extra UNPAID line.
+- Running it again for the same period rewrites those rows and the Print tab. To keep last month's Print tab, right-click the tab > Duplicate (or download it as PDF) before building the new month.
+
 ## Good to know
 - Overtime is worked out automatically: anything over the normal day hours (8.75 unless set otherwise on the Staff sheet) counts as overtime. Unpaid leave is kept in the sheet and the office view but is not a column on the printed register.
 - If staff have an unpaid lunch that is not part of the 8.75 hours, set `lunchMinutes` in `config.js` (for example 30).
