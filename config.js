@@ -2,7 +2,7 @@
 window.TS_CONFIG = {
   // Paste the web app URL from the Google script here (README step 3). It looks like
   // https://script.google.com/macros/s/AKfycb.../exec
-  scriptUrl: '',
+  scriptUrl: 'https://script.google.com/macros/s/AKfycbx9-RjFStPYhseD2YjoIVkhWV8p0vNjOVaHEnsHdqF9o_GLls8IbGa-_1mzIRZq36Ag/exec',
 
   // Pay period starts on this day of the month (26 = 26th to 25th)
   periodStartDay: 26,
