@@ -17,6 +17,7 @@ function onOpen() {
     .addItem('1. Set up sheets', 'setupSheets')
     .addItem('2. Generate staff codes', 'generateCodes')
     .addItem('3. Build employee tabs', 'buildEmployeeTabs')
+    .addItem('4. Save print PDFs', 'savePrintPdfs')
     .addToUi();
 }
 
@@ -548,4 +549,30 @@ function buildPrint_(ss, tab, start, st) {
     s.insertImage(blob, 2, 1, 38, 4).setWidth(158).setHeight(112);
   } catch (e) {}
   s.setActiveSelection('A1');
+}
+
+
+/* Timesheets > 4. Save print PDFs
+   Google Sheets cannot store print settings on a tab, so this exports every "<Name> Print" tab to a PDF using the
+   same settings as the Excel template: A4, portrait, fit to one page, margins 0.7 / 0.75 inch, print area B1:P45. */
+function savePrintPdfs() {
+  var ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActive();
+  var tabs = ss.getSheets().filter(function (x) { return /\sPrint$/.test(x.getName()) && x.getName() !== 'Print template'; });
+  if (!tabs.length) { ui.alert('There are no Print tabs yet. Run Timesheets > 3. Build employee tabs first.'); return; }
+  SpreadsheetApp.flush();
+  var folderName = 'Attendance registers', it = DriveApp.getFoldersByName(folderName);
+  var folder = it.hasNext() ? it.next() : DriveApp.createFolder(folderName);
+  var token = ScriptApp.getOAuthToken(), made = [];
+  tabs.forEach(function (sh) {
+    var url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=pdf&gid=' + sh.getSheetId() +
+      '&size=A4&portrait=true&scale=4&top_margin=0.75&bottom_margin=0.75&left_margin=0.7&right_margin=0.7' +
+      '&horizontal_alignment=LEFT&gridlines=false&printtitle=false&sheetnames=false&pagenum=UNDEFINED&attachment=false' +
+      '&r1=0&c1=1&r2=45&c2=16';
+    var res = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('PDF export failed for ' + sh.getName() + ' (' + res.getResponseCode() + ')');
+    var label = String(sh.getRange('P4').getDisplayValue() || '').trim();
+    var file = folder.createFile(res.getBlob().setName(sh.getName().replace(/\sPrint$/, '') + ' ' + label + '.pdf'));
+    made.push(file.getName());
+  });
+  ui.alert('Saved ' + made.length + ' PDF(s) in the Drive folder "' + folderName + '":\n\n' + made.join('\n') + '\n\n' + folder.getUrl());
 }
