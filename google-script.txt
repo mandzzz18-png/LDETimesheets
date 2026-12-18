@@ -68,8 +68,13 @@ function setupSheets() {
 
 function generateCodes() {
   var s = sheet_(SH.staff), v = s.getDataRange().getValues();
-  var used = {}, i;
-  for (i = 1; i < v.length; i++) if (v[i][3]) used[String(v[i][3]).toUpperCase()] = 1;
+  var used = {}, i, fixed = 0;
+  for (i = 1; i < v.length; i++) {
+    var c0 = String(v[i][3] || '').trim().toUpperCase();
+    if (!v[i][0] || !c0) continue;
+    if (used[c0]) { v[i][3] = ''; s.getRange(i + 1, 4).clearContent(); fixed++; }   // same code on two people: give the later one a new code
+    else used[c0] = 1;
+  }
   var abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   for (i = 1; i < v.length; i++) {
     if (v[i][0] && !v[i][3]) {
@@ -79,6 +84,7 @@ function generateCodes() {
       s.getRange(i + 1, 4).setValue(c);
     }
   }
+  if (fixed) SpreadsheetApp.getUi().alert(fixed + ' person(s) had a code that was already used by someone else. They now have new codes; send them their new links.');
 }
 
 function table_(name) {
@@ -397,7 +403,7 @@ function tabNames_(staffRows) {
     var nm = base;
     if (RESERVED.indexOf(nm.toLowerCase()) >= 0 || used[nm.toLowerCase()]) nm = (base + ' ' + (r.emp || r.code)).slice(0, 70);
     used[nm.toLowerCase()] = 1;
-    out[r.code] = nm;
+    out[r.idx] = nm;
   });
   return out;
 }
@@ -418,15 +424,18 @@ function buildEmployeeTabs() {
   table_(SH.staff).rows.forEach(function (r) {
     if (!r['Name'] || !isActive_(r['Active']) || !str_(r['Code'])) return;
     var std = Number(r['Normal day hours']);
-    staff.push({ name: str_(r['Name']), emp: str_(r['Employee No']), code: str_(r['Code']).toUpperCase(), std: std > 0 && std <= 24 ? std : 8.75 });
+    staff.push({ idx: staff.length, name: str_(r['Name']), emp: str_(r['Employee No']), code: str_(r['Code']).toUpperCase(), std: std > 0 && std <= 24 ? std : 8.75 });
   });
+  var seen = {}, dups = [];
+  staff.forEach(function (x) { if (seen[x.code]) dups.push(x.name); seen[x.code] = 1; });
+  if (dups.length) { ui.alert('These people have the same Code as someone else in the Staff sheet: ' + dups.join(', ') + '.\nClear their Code cells and run Timesheets > 2. Generate staff codes first.'); return; }
   var names = tabNames_(staff), done = [], missing = [], tz = ss.getSpreadsheetTimeZone();
   staff.forEach(function (st) {
     var sub = subs[st.code + '|' + start];
     if (!sub) { missing.push(st.name); return; }
     var days = {};
     try { days = JSON.parse(sub['Days (JSON)'] || '{}'); } catch (e) {}
-    var tab = names[st.code];
+    var tab = names[st.idx];
     buildLedger_(ss, tab, start, days, st.std, tz);
     buildPrint_(ss, tab, start, st);
     done.push(st.name + (str_(sub['Status']) === 'Returned' ? ' (returned to staff)' : ''));
