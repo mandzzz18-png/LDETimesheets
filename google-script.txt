@@ -287,7 +287,7 @@ function doGet() {
      "<Name>"        the data tab: one row per date, same columns as the personal tab in the Excel template
      "<Name> Print"  the attendance register, same layout as the template's print tab, reading from the data tab
    ===================================================================== */
-var SCRIPT_VERSION = '2026-12-18 d';
+var SCRIPT_VERSION = '2026-12-18 e';
 var PERIOD_DAY = 26;
 var SLOT_COL0 = 9;      // column I = 00:00
 var SLOTS = 96;         // 15-minute slots, I..CZ
@@ -305,7 +305,7 @@ var PRINT_HDR = {
   L5: 'FATIGUE HOURS\n(hours worked in 8 hour period before next shift commences \u2013 only applicable to Day shift Employees)',
   M5: 'DUSTY SHIFT (Only applicable to COM  Pension Fund employees) Book shift hours here - ',
   N5: "EMPLOYEE'S SIGNATURE ",
-  O5: new Array(24).join(' ') + "SUPERVISOR'S SIGNATURE\n" + new Array(8).join(' ') + 'Required for ordinary time and for overtime',
+  O5: "\n" + new Array(24).join(' ') + "SUPERVISOR'S SIGNATURE\n" + new Array(8).join(' ') + 'Required for ordinary time and for overtime',
   O6: 'ORDINARY TIME', P6: 'OVERTIME  - Each entry must be signed by Supervisor'
 };
 
@@ -537,10 +537,14 @@ function getPrintTemplate_(ss) {
   t.getRange('B7:B37').setNumberFormat('dddd');
   t.getRange('C7:C37').setNumberFormat('dd');
   t.getRange('D7:G37').setNumberFormat('0.00');
-  // merged cells only keep a border that is set on the whole merged block, so outline every merge first
-  PSTYLE.m.forEach(function (m) { t.getRange(m).setBorder(true, true, true, true, null, null, '#000000', SpreadsheetApp.BorderStyle.SOLID_MEDIUM); });
-  // dark border lines: all inner lines medium (so they survive PDF viewers), the outer box heavy
+  t.hideSheet();
+  return t;
+}
+
+function applyPrintBorders_(t) {
   var BS = SpreadsheetApp.BorderStyle, STY = { 1: BS.SOLID_MEDIUM, 2: BS.SOLID_MEDIUM, 3: BS.SOLID_THICK };
+  // merged blocks first, then every line, then the heavy outer box and the right edge of the supervisor header
+  PSTYLE.m.forEach(function (m) { t.getRange(m).setBorder(true, true, true, true, null, null, '#000000', BS.SOLID_MEDIUM); });
   Object.keys(PEDGE).forEach(function (k) {
     var kind = k.charAt(0), st = STY[k.charAt(1)];
     PEDGE[k].forEach(function (a1) {
@@ -549,8 +553,6 @@ function getPrintTemplate_(ss) {
     });
   });
   t.getRange('O5:P5').setBorder(null, null, null, true, null, null, '#000000', BS.SOLID_THICK);
-  t.hideSheet();
-  return t;
 }
 
 function buildPrint_(ss, tab, start, st) {
@@ -560,6 +562,7 @@ function buildPrint_(ss, tab, start, st) {
   s.setName(name); s.showSheet();
   if (idx) { ss.setActiveSheet(s); ss.moveActiveSheet(idx); }
   var n = periodDays_(start).length, pc = printCells_(tab, start, n, st.std, st.name, st.emp);
+  applyPrintBorders_(s);   // borders are set on the finished tab: a copied tab loses some borders of merged cells
   s.getRange(7, 1, n, 7).setValues(pc.main);
   pc.cells.forEach(function (c) { s.getRange(c[0]).setValue(c[1]); });
   s.getRange('G41').setFormula('=IF(COUNTIF(G7:G37,"Family resp.")>0,"Family resp.","")');
