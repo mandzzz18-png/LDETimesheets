@@ -287,7 +287,7 @@ function doGet() {
      "<Name>"        the data tab: one row per date, same columns as the personal tab in the Excel template
      "<Name> Print"  the attendance register, same layout as the template's print tab, reading from the data tab
    ===================================================================== */
-var SCRIPT_VERSION = '2026-12-18 c';
+var SCRIPT_VERSION = '2026-12-18 d';
 var PERIOD_DAY = 26;
 var SLOT_COL0 = 9;      // column I = 00:00
 var SLOTS = 96;         // 15-minute slots, I..CZ
@@ -305,7 +305,7 @@ var PRINT_HDR = {
   L5: 'FATIGUE HOURS\n(hours worked in 8 hour period before next shift commences \u2013 only applicable to Day shift Employees)',
   M5: 'DUSTY SHIFT (Only applicable to COM  Pension Fund employees) Book shift hours here - ',
   N5: "EMPLOYEE'S SIGNATURE ",
-  O5: "SUPERVISOR'S SIGNATURE" + new Array(97).join(' ') + 'Required for ordinary time and for overtime',
+  O5: new Array(24).join(' ') + "SUPERVISOR'S SIGNATURE\n" + new Array(8).join(' ') + 'Required for ordinary time and for overtime',
   O6: 'ORDINARY TIME', P6: 'OVERTIME  - Each entry must be signed by Supervisor'
 };
 
@@ -518,7 +518,7 @@ function getPrintTemplate_(ss) {
   });
   PSTYLE.m.forEach(function (m) { t.getRange(m).merge(); });
   Object.keys(PRINT_HDR).forEach(function (a) { t.getRange(a).setValue(PRINT_HDR[a]); });
-  t.getRange('O5:P5').setHorizontalAlignment('center').setWrap(true);
+  t.getRange('O5:P5').setHorizontalAlignment('left').setWrap(false);
   t.getRange('O6:P6').setBackground('#EAF4EF');
   t.getRange('F1').setValue('ATTENDANCE REGISTER').setFontFamily('Arial').setFontSize(30).setFontWeight('bold')
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
@@ -537,6 +537,8 @@ function getPrintTemplate_(ss) {
   t.getRange('B7:B37').setNumberFormat('dddd');
   t.getRange('C7:C37').setNumberFormat('dd');
   t.getRange('D7:G37').setNumberFormat('0.00');
+  // merged cells only keep a border that is set on the whole merged block, so outline every merge first
+  PSTYLE.m.forEach(function (m) { t.getRange(m).setBorder(true, true, true, true, null, null, '#000000', SpreadsheetApp.BorderStyle.SOLID_MEDIUM); });
   // dark border lines: all inner lines medium (so they survive PDF viewers), the outer box heavy
   var BS = SpreadsheetApp.BorderStyle, STY = { 1: BS.SOLID_MEDIUM, 2: BS.SOLID_MEDIUM, 3: BS.SOLID_THICK };
   Object.keys(PEDGE).forEach(function (k) {
@@ -546,6 +548,7 @@ function getPrintTemplate_(ss) {
         kind === 'h' ? true : null, (kind === 'v' || kind === 'r') ? true : null, null, null, '#000000', st);
     });
   });
+  t.getRange('O5:P5').setBorder(null, null, null, true, null, null, '#000000', BS.SOLID_THICK);
   t.hideSheet();
   return t;
 }
