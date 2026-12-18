@@ -281,6 +281,7 @@ function doGet() {
      "<Name>"        the data tab: one row per date, same columns as the personal tab in the Excel template
      "<Name> Print"  the attendance register, same layout as the template's print tab, reading from the data tab
    ===================================================================== */
+var SCRIPT_VERSION = '2026-12-18 c';
 var PERIOD_DAY = 26;
 var SLOT_COL0 = 9;      // column I = 00:00
 var SLOTS = 96;         // 15-minute slots, I..CZ
@@ -403,6 +404,8 @@ function tabNames_(staffRows) {
 
 function buildEmployeeTabs() {
   var ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActive();
+  var stale = ss.getSheetByName('Print template');
+  if (stale) ss.deleteSheet(stale);   // always rebuild the layout so changes to this script take effect
   var def = defaultPeriodStart_();
   var ans = ui.prompt('Build employee tabs',
     'Which pay period? Type the first day, like ' + def + ' (the period runs to the day before the same date next month).\n' +
@@ -428,7 +431,7 @@ function buildEmployeeTabs() {
     buildPrint_(ss, tab, start, st);
     done.push(st.name + (str_(sub['Status']) === 'Returned' ? ' (returned to staff)' : ''));
   });
-  ui.alert('Done for ' + done.length + ' staff.\n\n' + (done.length ? done.join('\n') : '') +
+  ui.alert('Script version ' + SCRIPT_VERSION + '\n\nDone for ' + done.length + ' staff.\n\n' + (done.length ? done.join('\n') : '') +
     (missing.length ? '\n\nNo timesheet submitted yet for: ' + missing.join(', ') : ''));
 }
 
